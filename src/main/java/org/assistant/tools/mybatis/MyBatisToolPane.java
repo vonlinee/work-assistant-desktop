@@ -4,7 +4,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.assistant.tools.ToolProvider;
-import org.assistant.ui.ExceptionDialog;
 import org.assistant.ui.controls.table.SwingTreeTable;
 import org.assistant.ui.pane.BorderPane;
 import org.assistant.util.Messages;
@@ -69,7 +68,6 @@ public class MyBatisToolPane implements ToolProvider {
 		browseButton = new JButton("Browse");
 		scanButton = new JButton("Scan / Refresh");
 
-		MyBatisNode root = new MyBatisNode("Root", "", "");
 		treeTableModel = new MyBatisTreeTableModel();
 		treeTable = new StatementTreeTable(treeTableModel);
 		treeTable.setRowHeight(24);
@@ -78,11 +76,11 @@ public class MyBatisToolPane implements ToolProvider {
 		// Set column widths and renderer
 		treeTable.getColumnModel().getColumn(0).setPreferredWidth(450);
 		TableColumn typeColumn = treeTable.getColumnModel().getColumn(1);
-		typeColumn.setPreferredWidth(60);
-		typeColumn.setMinWidth(60);
-		typeColumn.setMaxWidth(60);
+		typeColumn.setPreferredWidth(30);
+		typeColumn.setMaxWidth(30);
 		typeColumn.setCellRenderer(new StatementTypeRenderer());
 		treeTable.getColumnModel().getColumn(2).setPreferredWidth(270);
+		treeTable.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
 
 		paramTable = new ParamTable();
 

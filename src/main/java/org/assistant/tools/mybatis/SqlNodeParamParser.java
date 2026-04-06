@@ -98,8 +98,17 @@ public class SqlNodeParamParser {
             if (fullKey == null || fullKey.isEmpty()) {
                 continue;
             }
-            // 拆分参数名（如 user.name → ["user", "name"]）
-            String[] keySegments = fullKey.split("\\.");
+            // 拆分参数名（支持解析 dataList[0].info.id -> ["dataList", "[0]", "info", "id"]）
+            String preparedKey = fullKey.replace("[", ".[").replace("]", "].");
+            String[] rawSegments = preparedKey.split("\\.");
+            List<String> validSegments = new ArrayList<>();
+            for (String s : rawSegments) {
+                if (s != null && !s.isEmpty()) {
+                    validSegments.add(s);
+                }
+            }
+            String[] keySegments = validSegments.toArray(new String[0]);
+            
             ParamNode parentNode = null;
             // 逐层构建嵌套节点
             for (int i = 0; i < keySegments.length; i++) {
@@ -111,14 +120,21 @@ public class SqlNodeParamParser {
                 if (currentNode == null) {
                     // 叶子节点（最后一层）：复用扁平节点的所有属性
                     if (i == keySegments.length - 1) {
-                        // currentNode = new ParamNode(currentFullKey, flatNode.getValue(), flatNode.getDataType());
-                        currentNode = new ParamNode(keySegments[keySegments.length - 1], flatNode.getValue(), flatNode.getDataType());
+                        currentNode = new ParamNode(segment, flatNode.getValue(), flatNode.getDataType());
                         currentNode.setJdbcType(flatNode.getJdbcType());
                         currentNode.setParameterMapping(flatNode.getParameterMapping());
                     }
-                    // 非叶子节点：仅保留 key，其他属性为默认
+                    // 非叶子节点：仅保留 key (segment)，根据上下文推断类型
                     else {
-                        currentNode = new ParamNode(currentFullKey, null, ParamDataType.UNKNOWN.name());
+                        String inferredType = "OBJECT"; // 默认中间节点为对象
+                        if (i + 1 < keySegments.length) {
+                            String nextSegment = keySegments[i + 1];
+                            // 若下一个分段是数组下标，说明当前分段是集合类型
+                            if (nextSegment.startsWith("[") && nextSegment.endsWith("]")) {
+                                inferredType = ParamDataType.COLLECTION.name();
+                            }
+                        }
+                        currentNode = new ParamNode(segment, null, inferredType);
                     }
                     nodeCache.put(currentFullKey, currentNode);
 
@@ -166,21 +182,29 @@ public class SqlNodeParamParser {
 							List<ParamMeta> paramMetaList = new ArrayList<>();
 							for (Map.Entry<String, ParamMeta> entry : tmp.entrySet()) {
 								String key = entry.getKey();
-								if (key.startsWith(itemExpression)) {
+								if (key.equals(itemExpression) || key.startsWith(itemExpression + ".")) {
 									paramMetaList.add(entry.getValue());
 								}
 							}
 							if (!paramMetaList.isEmpty()) {
+								boolean removedCollection = false;
 								for (ParamMeta paramMeta : paramMetaList) {
-									ParamMeta paramMeta1 = new ParamMeta();
-									if (paramMeta.value.contains(".")) {
-										paramMeta1.value = collection + "[0]" + paramMeta.value.replace("item", "");
-										paramMetaMap.put(paramMeta1.value, paramMeta1);
+									if (paramMeta.value.startsWith(itemExpression + ".")) {
+										ParamMeta paramMeta1 = new ParamMeta();
+										String suffix = paramMeta.value.substring(itemExpression.length());
+										paramMeta1.value = collection + "[0]" + suffix;
+										paramMeta1.dataType = paramMeta.dataType;
+										paramMeta1.jdbcType = paramMeta.jdbcType;
+										paramMeta1.parameterMapping = paramMeta.parameterMapping;
+										paramMeta1.componentType = paramMeta.componentType;
 
-										paramMetaMap.remove(collection);
-									} else {
+										paramMetaMap.put(paramMeta1.value, paramMeta1);
+										if (!removedCollection) {
+											paramMetaMap.remove(collection);
+											removedCollection = true;
+										}
+									} else if (paramMeta.value.equals(itemExpression)) {
 										// 集合元素类型为简单类型
-										paramMeta1.value = paramMeta.value.replace("item", "");
 										meta.componentType = ParamDataType.STRING.name();
 									}
 								}
@@ -239,6 +263,16 @@ public class SqlNodeParamParser {
         while (matcher.find()) {
             String paramKey = matcher.group(1);
             if (paramKey == null || OGNL_KEYWORDS.contains(paramKey)) continue;
+
+            int end = matcher.end();
+            if (end < expression.length() && expression.charAt(end) == '(') {
+                int lastDot = paramKey.lastIndexOf('.');
+                if (lastDot > 0) {
+                    paramKey = paramKey.substring(0, lastDot);
+                } else {
+                    continue; // 忽略全局方法调用
+                }
+            }
 
             ParamMeta meta = new ParamMeta();
             meta.value = paramKey;
