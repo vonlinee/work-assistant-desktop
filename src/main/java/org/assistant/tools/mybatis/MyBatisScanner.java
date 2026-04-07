@@ -12,20 +12,23 @@ import org.apache.ibatis.scripting.xmltags.XMLLanguageDriver;
 import org.apache.ibatis.scripting.xmltags.XMLScriptBuilder;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.type.TypeAliasRegistry;
+import org.jetbrains.annotations.NotNull;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Scans and parses MyBatis XML Mapper files incrementally.
@@ -43,9 +46,9 @@ public class MyBatisScanner {
 		// Required for some MyBatis internal behaviors if we don't have a full env
 		// setup
 		this.configuration.setEnvironment(new org.apache.ibatis.mapping.Environment.Builder("development")
-				.transactionFactory(new org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory())
-				.dataSource(new org.apache.ibatis.datasource.unpooled.UnpooledDataSource())
-				.build());
+			.transactionFactory(new org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory())
+			.dataSource(new org.apache.ibatis.datasource.unpooled.UnpooledDataSource())
+			.build());
 	}
 
 	/**
@@ -96,24 +99,47 @@ public class MyBatisScanner {
 			// errors when modifying.
 
 			XMLMapperBuilder builder = new XMLMapperBuilder(inputStream, configuration, xmlFile.getAbsolutePath(),
-					configuration.getSqlFragments());
+				configuration.getSqlFragments());
 			builder.parse();
 		} catch (Exception e) {
 			System.err.println("Failed to parse MyBatis XML: " + xmlFile.getAbsolutePath() + " - " + e.getMessage());
 		}
 	}
 
-	private List<File> findMapperXmlFiles(Path root) throws Exception {
-		try (Stream<Path> stream = Files.walk(root)) {
-			return stream
-					.filter(Files::isRegularFile)
-					.filter(p -> p.toString().endsWith("Mapper.xml") || p.toString().endsWith("Dao.xml"))
-					// Exclude target/build directories
-					.filter(p -> !p.toString().contains(File.separator + "target" + File.separator))
-					.filter(p -> !p.toString().contains(File.separator + "build" + File.separator))
-					.map(Path::toFile)
-					.collect(Collectors.toList());
+	private static class XmlMapperFileCollector extends SimpleFileVisitor<Path> {
+
+		List<File> files = new ArrayList<>();
+
+		@Override
+		public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
+			if (Files.isRegularFile(file)) {
+				if (isMyBatisMapperXml(file)) {
+					files.add(file.toFile());
+				}
+			} else if (Files.isDirectory(file)) {
+				// Skip .git, .idea, etc.
+				Path dirName = file.getFileName();
+				if (dirName.toString().startsWith(".")) {
+					return FileVisitResult.SKIP_SUBTREE;
+				} else {
+					// target 目录, build 目录
+					if (dirName.toString().equals("target") || dirName.toString().equals("build")) {
+						return FileVisitResult.SKIP_SUBTREE;
+					}
+				}
+			}
+			return FileVisitResult.CONTINUE;
 		}
+
+		public List<File> getResult() {
+			return files;
+		}
+	}
+
+	private List<File> findMapperXmlFiles(Path root) throws Exception {
+		XmlMapperFileCollector collector = new XmlMapperFileCollector();
+		Files.walkFileTree(root, collector);
+		return collector.getResult();
 	}
 
 	// Improved incremental parsing strategy:
@@ -127,7 +153,7 @@ public class MyBatisScanner {
 			try (InputStream inputStream = new FileInputStream(file)) {
 				MyConfiguration tempConfig = new MyConfiguration();
 				XMLMapperBuilder builder = new XMLMapperBuilder(inputStream, tempConfig, file.getAbsolutePath(),
-						tempConfig.getSqlFragments());
+					tempConfig.getSqlFragments());
 				builder.parse();
 
 				Map<String, MappedStatement> uniqueStatements = new HashMap<>();
@@ -209,7 +235,7 @@ public class MyBatisScanner {
 
 		private final Class<?> parameterType;
 
-		public MyXMLScriptBuilder(Configuration configuration, XNode context,  Class<?> parameterType) {
+		public MyXMLScriptBuilder(Configuration configuration, XNode context, Class<?> parameterType) {
 			super(configuration, context, parameterType);
 			this.parameterType = parameterType;
 		}
@@ -244,6 +270,7 @@ public class MyBatisScanner {
 
 	/**
 	 * 获取目标对象的指定字段值（支持父类私有字段）
+	 *
 	 * @param targetObj 目标对象（子类实例）
 	 * @param fieldName 要获取的字段名
 	 * @return 字段值
@@ -269,9 +296,10 @@ public class MyBatisScanner {
 
 	/**
 	 * 设置目标对象的指定字段值（支持父类私有字段）
+	 *
 	 * @param targetObj 目标对象
 	 * @param fieldName 字段名
-	 * @param value 要设置的值
+	 * @param value     要设置的值
 	 * @throws Exception 反射异常
 	 */
 	public static void setParentPrivateFieldValue(Object targetObj, String fieldName, Object value) throws Exception {
@@ -289,7 +317,8 @@ public class MyBatisScanner {
 
 	/**
 	 * 递归遍历类的继承链，查找目标字段（含私有）
-	 * @param clazz 起始类（子类）
+	 *
+	 * @param clazz     起始类（子类）
 	 * @param fieldName 字段名
 	 * @return 找到的字段（null = 未找到）
 	 */
@@ -305,6 +334,57 @@ public class MyBatisScanner {
 			// 2. 当前类未找到 → 递归查找父类
 			return findFieldInHierarchy(clazz.getSuperclass(), fieldName);
 		}
+	}
+
+	public static boolean isMyBatisMapperXml(Path path) {
+		return isMyBatisMapperXml(path.toFile());
+	}
+
+	/**
+	 * 根据文件判断是否 MyBatis Mapper
+	 */
+	public static boolean isMyBatisMapperXml(File file) {
+		if (file == null || !file.exists() || file.isDirectory()) {
+			return false;
+		}
+		// 1. 后缀必须是 .xml
+		String fileName = file.getName();
+		if (!fileName.endsWith(".xml")) {
+			return false;
+		}
+		// 2. 解析 XML，判断根节点是否 <mapper> 且有 namespace
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		try {
+			// 忽略外部 DTD/XMLSchema，避免网络加载
+			factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+			factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+			factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+
+			DocumentBuilder builder = factory.newDocumentBuilder();
+			Document doc = builder.parse(file);
+			Element root = doc.getDocumentElement();
+			if (root == null) {
+				return false;
+			}
+			// 根节点必须是 mapper
+			String rootName = root.getNodeName();
+			if (!"mapper".equals(rootName)) {
+				return false;
+			}
+			// 必须有 namespace 属性
+			String namespace = root.getAttribute("namespace");
+			return !namespace.isBlank();
+		} catch (Exception e) {
+			// XML 解析失败 → 不是合法 mapper
+			return false;
+		}
+	}
+
+	/**
+	 * 重载：传入文件路径
+	 */
+	public static boolean isMyBatisMapperXml(String filePath) {
+		return filePath != null && isMyBatisMapperXml(new File(filePath));
 	}
 
 	public static void main(String[] args) throws Exception {
