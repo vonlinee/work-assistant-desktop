@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
@@ -43,15 +44,15 @@ public class ApiDocToolPane extends BorderPane {
 
     private static final Logger log = LoggerFactory.getLogger(ApiDocToolPane.class);
 
-    /** HTTP method → (background, foreground) color pair */
-    private static final Map<String, Color[]> METHOD_COLORS = Map.of(
-            "GET", new Color[] { new Color(0x61, 0xAF, 0xFE), Color.WHITE },
-            "POST", new Color[] { new Color(0x49, 0xCC, 0x90), Color.WHITE },
-            "PUT", new Color[] { new Color(0xFC, 0xA1, 0x30), Color.WHITE },
-            "DELETE", new Color[] { new Color(0xF9, 0x3E, 0x3E), Color.WHITE },
-            "PATCH", new Color[] { new Color(0x50, 0xE3, 0xC2), new Color(0x33, 0x33, 0x33) },
-            "HEAD", new Color[] { new Color(0x90, 0x12, 0xFE), Color.WHITE },
-            "OPTIONS", new Color[] { new Color(0x0D, 0x5A, 0xA7), Color.WHITE });
+    /** HTTP method -> (light theme, dark theme) text color pair. */
+    private static final Map<String, Color[]> METHOD_TEXT_COLORS = Map.of(
+            "GET", new Color[] { new Color(0x09, 0x69, 0xDA), new Color(0x58, 0xA6, 0xFF) },
+            "POST", new Color[] { new Color(0x1A, 0x7F, 0x37), new Color(0x3F, 0xB9, 0x50) },
+            "PUT", new Color[] { new Color(0x9A, 0x67, 0x00), new Color(0xD2, 0x99, 0x22) },
+            "DELETE", new Color[] { new Color(0xCF, 0x22, 0x2E), new Color(0xF8, 0x51, 0x49) },
+            "PATCH", new Color[] { new Color(0x08, 0x7F, 0x5B), new Color(0x39, 0xD0, 0xB0) },
+            "HEAD", new Color[] { new Color(0x82, 0x50, 0xDF), new Color(0xBC, 0x8C, 0xFF) },
+            "OPTIONS", new Color[] { new Color(0x05, 0x50, 0xAE), new Color(0x79, 0xC0, 0xFF) });
 
     private final ComboBox<String> projectPathCombo;
     private final TreeTable<Object> apiTable;
@@ -131,8 +132,7 @@ public class ApiDocToolPane extends BorderPane {
         treeModel.bindTable(apiTable);
         apiTable.setRowHeight(28);
 
-        // Custom renderer for Method column
-        apiTable.getColumnModel().getColumn(2).setCellRenderer(new MethodCellRenderer());
+        installMethodCellRenderer();
 
         groupFilterField = new JTextField();
         pathFilterField = new JTextField();
@@ -374,7 +374,7 @@ public class ApiDocToolPane extends BorderPane {
         treeModel.unbindTable();
         treeModel = new ApiTreeTableModel(rootNode);
         treeModel.bindTable(apiTable);
-        apiTable.getColumnModel().getColumn(2).setCellRenderer(new MethodCellRenderer());
+        installMethodCellRenderer();
         applyTableFilters();
         return apiCount;
     }
@@ -382,11 +382,11 @@ public class ApiDocToolPane extends BorderPane {
     private JPanel createFilterPanel() {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
-        String[] labels = { "Group", "API Path", "Method", "Summary", "Selected" };
+        String[] labels = { "Group", "Method", "API Path", "Summary", "Selected" };
         JComponent[] fields = {
-                groupFilterField, pathFilterField, methodFilterCombo, summaryFilterField, selectedFilterCombo
+                groupFilterField, methodFilterCombo, pathFilterField, summaryFilterField, selectedFilterCombo
         };
-        double[] weights = { 0.22, 0.30, 0.10, 0.28, 0.10 };
+        double[] weights = { 0.22, 0.10, 0.30, 0.28, 0.10 };
         for (int index = 0; index < fields.length; index++) {
             GridBagConstraints labelConstraints = new GridBagConstraints();
             labelConstraints.gridx = index;
@@ -404,6 +404,16 @@ public class ApiDocToolPane extends BorderPane {
             panel.add(fields[index], fieldConstraints);
         }
         return panel;
+    }
+
+    private void installMethodCellRenderer() {
+        for (int index = 0; index < apiTable.getColumnModel().getColumnCount(); index++) {
+            javax.swing.table.TableColumn column = apiTable.getColumnModel().getColumn(index);
+            if (column.getModelIndex() == 2) {
+                column.setCellRenderer(new MethodCellRenderer());
+                return;
+            }
+        }
     }
 
     private JPanel createProjectOverviewPanel() {
@@ -726,41 +736,74 @@ public class ApiDocToolPane extends BorderPane {
         treeModel.fireTableDataChanged();
     }
 
-    private static class MethodCellRenderer extends javax.swing.table.DefaultTableCellRenderer {
-        private final JLabel methodLabel = new JLabel();
-
+    static class MethodCellRenderer extends javax.swing.table.DefaultTableCellRenderer {
         MethodCellRenderer() {
-            methodLabel.setOpaque(true);
-            methodLabel.setFont(methodLabel.getFont().deriveFont(Font.BOLD, 11f));
-            methodLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
-            methodLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            setHorizontalAlignment(SwingConstants.CENTER);
+            setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
         }
 
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value,
                 boolean isSelected, boolean hasFocus, int row, int column) {
+            super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            String method = value instanceof String ? ((String) value).toUpperCase(Locale.ROOT) : "";
+            setText(method);
+            setFont(table.getFont().deriveFont(Font.BOLD));
 
-            JPanel panel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-            if (isSelected) {
-                panel.setBackground(table.getSelectionBackground());
-            } else {
-                panel.setBackground(table.getBackground());
+            Color background = isSelected ? table.getSelectionBackground() : table.getBackground();
+            setBackground(background);
+            setForeground(resolveMethodColor(method, background));
+            return this;
+        }
+
+        static Color resolveMethodColor(String method, Color background) {
+            boolean darkBackground = relativeLuminance(background) < 0.5;
+            Color[] colors = METHOD_TEXT_COLORS.get(method);
+            Color preferred = colors == null
+                    ? (darkBackground ? new Color(0xC9, 0xD1, 0xD9) : new Color(0x57, 0x60, 0x6A))
+                    : colors[darkBackground ? 1 : 0];
+            return ensureContrast(preferred, background, 4.5);
+        }
+
+        private static Color ensureContrast(Color foreground, Color background, double minimumRatio) {
+            if (contrastRatio(foreground, background) >= minimumRatio) {
+                return foreground;
             }
-
-            if (value instanceof String && !((String) value).isEmpty()) {
-                String method = (String) value;
-                methodLabel.setText(method);
-                Color[] colors = METHOD_COLORS.get(method);
-                if (colors != null) {
-                    methodLabel.setBackground(colors[0]);
-                    methodLabel.setForeground(colors[1]);
-                } else {
-                    methodLabel.setBackground(new Color(0x99, 0x99, 0x99));
-                    methodLabel.setForeground(Color.WHITE);
+            Color black = Color.BLACK;
+            Color white = Color.WHITE;
+            Color target = contrastRatio(black, background) >= contrastRatio(white, background) ? black : white;
+            for (int step = 1; step <= 10; step++) {
+                double amount = step / 10.0;
+                Color candidate = blend(foreground, target, amount);
+                if (contrastRatio(candidate, background) >= minimumRatio) {
+                    return candidate;
                 }
-                panel.add(methodLabel);
             }
-            return panel;
+            return target;
+        }
+
+        private static Color blend(Color from, Color to, double amount) {
+            int red = (int) Math.round(from.getRed() + (to.getRed() - from.getRed()) * amount);
+            int green = (int) Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * amount);
+            int blue = (int) Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * amount);
+            return new Color(red, green, blue);
+        }
+
+        private static double contrastRatio(Color first, Color second) {
+            double brighter = Math.max(relativeLuminance(first), relativeLuminance(second));
+            double darker = Math.min(relativeLuminance(first), relativeLuminance(second));
+            return (brighter + 0.05) / (darker + 0.05);
+        }
+
+        private static double relativeLuminance(Color color) {
+            return 0.2126 * linearChannel(color.getRed())
+                    + 0.7152 * linearChannel(color.getGreen())
+                    + 0.0722 * linearChannel(color.getBlue());
+        }
+
+        private static double linearChannel(int channel) {
+            double value = channel / 255.0;
+            return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
         }
     }
 }

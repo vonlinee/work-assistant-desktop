@@ -141,16 +141,16 @@ public class ApiTreeTableModel extends TreeTableModel {
         col0.setPreferredWidth(220);
         model.addColumn(col0);
 
-        TableColumn col1 = new TableColumn(1);
-        col1.setHeaderValue("API Path");
-        col1.setPreferredWidth(320);
-        model.addColumn(col1);
-
         TableColumn col2 = new TableColumn(2);
         col2.setHeaderValue("Method");
         col2.setPreferredWidth(80);
         col2.setMaxWidth(80);
         model.addColumn(col2);
+
+        TableColumn col1 = new TableColumn(1);
+        col1.setHeaderValue("API Path");
+        col1.setPreferredWidth(320);
+        model.addColumn(col1);
 
         TableColumn col3 = new TableColumn(3);
         col3.setHeaderValue("Summary");
