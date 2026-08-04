@@ -128,10 +128,9 @@ public class JaxRsApiParser implements FrameworkApiParser {
         }
 
         ApiGroup group = new ApiGroup();
-        group.setName(clazz.getNameAsString());
+        ApiGroupMetadataExtractor.apply(clazz, group);
         group.setControllerClass(getFullyQualifiedName(cu, clazz));
         group.setBasePath(classPath != null ? classPath : "");
-        group.setDescription(extractJavadocDescription(clazz));
 
         // Class-level @Consumes/@Produces
         List<String> classConsumes = extractMediaTypes(clazz, "Consumes");
@@ -338,12 +337,6 @@ public class JaxRsApiParser implements FrameworkApiParser {
         return cu.getPackageDeclaration()
                 .map(pkg -> pkg.getNameAsString() + "." + clazz.getNameAsString())
                 .orElse(clazz.getNameAsString());
-    }
-
-    private String extractJavadocDescription(ClassOrInterfaceDeclaration clazz) {
-        return clazz.getJavadoc()
-                .map(jd -> jd.getDescription().toText().trim())
-                .orElse("");
     }
 
 }

@@ -14,6 +14,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.tree.*;
 import org.assistant.ui.controls.table.TreeTable;
 import java.awt.*;
@@ -55,6 +57,11 @@ public class ApiDocToolPane extends BorderPane {
     private ApiTreeTableModel treeModel;
     private DefaultMutableTreeNode rootNode;
     private final ComboBox<String> formatCombo;
+    private final JTextField groupFilterField;
+    private final JTextField pathFilterField;
+    private final JComboBox<String> methodFilterCombo;
+    private final JTextField summaryFilterField;
+    private final JComboBox<String> selectedFilterCombo;
     private final ApiDocWorkspaceStore workspaceStore;
     private ApiProject currentProject;
 
@@ -117,7 +124,15 @@ public class ApiDocToolPane extends BorderPane {
         apiTable.setRowHeight(28);
 
         // Custom renderer for Method column
-        apiTable.getColumnModel().getColumn(1).setCellRenderer(new MethodCellRenderer());
+        apiTable.getColumnModel().getColumn(2).setCellRenderer(new MethodCellRenderer());
+
+        groupFilterField = new JTextField();
+        pathFilterField = new JTextField();
+        methodFilterCombo = new JComboBox<>(new String[] {
+                "All", "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS" });
+        summaryFilterField = new JTextField();
+        selectedFilterCombo = new JComboBox<>(new String[] { "All", "Selected", "Unselected" });
+        installFilterListeners();
 
         apiTable.addMouseListener(new MouseAdapter() {
             @Override
@@ -179,7 +194,10 @@ public class ApiDocToolPane extends BorderPane {
 
         ScrollPane scrollPane = new ScrollPane();
         scrollPane.setViewportView(apiTable);
-        setCenter(scrollPane);
+        JPanel tablePanel = new JPanel(new BorderLayout(0, 6));
+        tablePanel.add(createFilterPanel(), BorderLayout.NORTH);
+        tablePanel.add(scrollPane, BorderLayout.CENTER);
+        setCenter(tablePanel);
 
         // --- Bottom: format selector + export ---
         HBox bottomBar = new HBox();
@@ -339,7 +357,7 @@ public class ApiDocToolPane extends BorderPane {
             DefaultMutableTreeNode groupNode = new DefaultMutableTreeNode(
                     new ApiTreeTableModel.ApiGroupWrapper(group));
             for (WebApiInfo api : group.getApis()) {
-                groupNode.add(new DefaultMutableTreeNode(new ApiTreeTableModel.ApiInfoWrapper(api)));
+                groupNode.add(new DefaultMutableTreeNode(new ApiTreeTableModel.ApiInfoWrapper(api, group)));
                 apiCount++;
             }
             rootNode.add(groupNode);
@@ -348,8 +366,75 @@ public class ApiDocToolPane extends BorderPane {
         treeModel.unbindTable();
         treeModel = new ApiTreeTableModel(rootNode);
         treeModel.bindTable(apiTable);
-        apiTable.getColumnModel().getColumn(1).setCellRenderer(new MethodCellRenderer());
+        apiTable.getColumnModel().getColumn(2).setCellRenderer(new MethodCellRenderer());
+        applyTableFilters();
         return apiCount;
+    }
+
+    private JPanel createFilterPanel() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+        String[] labels = { "Group", "API Path", "Method", "Summary", "Selected" };
+        JComponent[] fields = {
+                groupFilterField, pathFilterField, methodFilterCombo, summaryFilterField, selectedFilterCombo
+        };
+        double[] weights = { 0.22, 0.30, 0.10, 0.28, 0.10 };
+        for (int index = 0; index < fields.length; index++) {
+            GridBagConstraints labelConstraints = new GridBagConstraints();
+            labelConstraints.gridx = index;
+            labelConstraints.gridy = 0;
+            labelConstraints.anchor = GridBagConstraints.WEST;
+            labelConstraints.insets = new Insets(0, index == 0 ? 0 : 4, 2, 4);
+            panel.add(new JLabel(labels[index]), labelConstraints);
+
+            GridBagConstraints fieldConstraints = new GridBagConstraints();
+            fieldConstraints.gridx = index;
+            fieldConstraints.gridy = 1;
+            fieldConstraints.weightx = weights[index];
+            fieldConstraints.fill = GridBagConstraints.HORIZONTAL;
+            fieldConstraints.insets = new Insets(0, index == 0 ? 0 : 4, 0, 4);
+            panel.add(fields[index], fieldConstraints);
+        }
+        return panel;
+    }
+
+    private void installFilterListeners() {
+        DocumentListener documentListener = new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                applyTableFilters();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                applyTableFilters();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                applyTableFilters();
+            }
+        };
+        groupFilterField.getDocument().addDocumentListener(documentListener);
+        pathFilterField.getDocument().addDocumentListener(documentListener);
+        summaryFilterField.getDocument().addDocumentListener(documentListener);
+        methodFilterCombo.addActionListener(event -> applyTableFilters());
+        selectedFilterCombo.addActionListener(event -> applyTableFilters());
+    }
+
+    private void applyTableFilters() {
+        if (treeModel == null) {
+            return;
+        }
+        String method = "All".equals(methodFilterCombo.getSelectedItem())
+                ? "" : String.valueOf(methodFilterCombo.getSelectedItem());
+        Boolean selected = switch (String.valueOf(selectedFilterCombo.getSelectedItem())) {
+            case "Selected" -> Boolean.TRUE;
+            case "Unselected" -> Boolean.FALSE;
+            default -> null;
+        };
+        treeModel.applyFilters(groupFilterField.getText(), pathFilterField.getText(), method,
+                summaryFilterField.getText(), selected);
     }
 
     private ProgressDialog createProgressDialog(String title, boolean indeterminate, int maximum) {
@@ -499,8 +584,10 @@ public class ApiDocToolPane extends BorderPane {
             if (!checkedApis.isEmpty()) {
                 ApiGroup filteredGroup = new ApiGroup();
                 filteredGroup.setName(originalGroup.getName());
+                filteredGroup.setDisplayName(originalGroup.getDisplayName());
                 filteredGroup.setDescription(originalGroup.getDescription());
                 filteredGroup.setBasePath(originalGroup.getBasePath());
+                filteredGroup.setControllerClass(originalGroup.getControllerClass());
                 filteredGroup.setApis(checkedApis);
                 filtered.addGroup(filteredGroup);
             }
@@ -563,6 +650,7 @@ public class ApiDocToolPane extends BorderPane {
                 aw.isChecked = checked;
             }
         }
+        applyTableFilters();
         treeModel.fireTableDataChanged();
     }
 

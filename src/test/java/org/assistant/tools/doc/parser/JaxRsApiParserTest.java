@@ -91,6 +91,28 @@ class JaxRsApiParserTest {
     }
 
     @Test
+    void usesSwaggerApiModelAsGroupDisplayMetadata() {
+        String source = """
+                package com.example;
+                import javax.ws.rs.*;
+                import io.swagger.annotations.ApiModel;
+
+                @Path("/reports")
+                @ApiModel(value = "Report service", description = "Reporting endpoints")
+                public class ReportResource {
+                    @GET
+                    public String list() { return ""; }
+                }
+                """;
+
+        ApiGroup group = parser.parse(parse(source)).get(0);
+
+        assertEquals("ReportResource", group.getName());
+        assertEquals("Report service", group.getDisplayName());
+        assertEquals("Reporting endpoints", group.getDescription());
+    }
+
+    @Test
     void testParsePostWithPathParam() {
         String source = """
                 package com.example;

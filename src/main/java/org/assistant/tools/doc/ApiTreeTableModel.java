@@ -7,6 +7,7 @@ import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreeNode;
+import java.util.Locale;
 
 public class ApiTreeTableModel extends TreeTableModel {
 
@@ -22,26 +23,30 @@ public class ApiTreeTableModel extends TreeTableModel {
                 ApiGroupWrapper gw = (ApiGroupWrapper) data;
                 switch (column) {
                     case 0:
-                        return "📂 " + gw.group.getName();
+                        return gw.group.getDisplayName();
                     case 1:
-                        return "";
+                        return gw.group.getBasePath();
                     case 2:
                         return "";
                     case 3:
+                        return gw.group.getDescription();
+                    case 4:
                         return gw.isChecked;
                 }
             } else if (data instanceof ApiInfoWrapper) {
                 ApiInfoWrapper aw = (ApiInfoWrapper) data;
                 switch (column) {
                     case 0:
-                        return aw.api.getPath();
+                        return aw.group == null ? "" : aw.group.getDisplayName();
                     case 1:
-                        return aw.api.getMethod().toUpperCase();
+                        return aw.api.getPath();
                     case 2:
+                        return aw.api.getMethod().toUpperCase();
+                    case 3:
                         return aw.api.getSummary() != null
                                 ? aw.api.getSummary() + (aw.api.isDeprecated() ? " (DEPRECATED)" : "")
                                 : (aw.api.isDeprecated() ? "DEPRECATED" : "");
-                    case 3:
+                    case 4:
                         return aw.isChecked;
                 }
             }
@@ -51,7 +56,7 @@ public class ApiTreeTableModel extends TreeTableModel {
 
     @Override
     public Class<?> getColumnClass(int column) {
-        if (column == 3) {
+        if (column == 4) {
             return Boolean.class; // Renders as Checkbox
         }
         return Object.class;
@@ -59,12 +64,12 @@ public class ApiTreeTableModel extends TreeTableModel {
 
     @Override
     public boolean isCellEditable(int rowIndex, int columnIndex) {
-        return columnIndex == 3; // Only the selected checkbox column is editable
+        return columnIndex == 4; // Only the selected checkbox column is editable
     }
 
     @Override
     public void setColumnValue(TreeNode node, int column, Object value) {
-        if (column == 3 && value instanceof Boolean) {
+        if (column == 4 && value instanceof Boolean) {
             boolean isChecked = (Boolean) value;
             if (node instanceof DefaultMutableTreeNode) {
                 Object data = ((DefaultMutableTreeNode) node).getUserObject();
@@ -82,7 +87,11 @@ public class ApiTreeTableModel extends TreeTableModel {
                 // node changed.
                 // However, since we might modify multiple nodes (children), firing table data
                 // changed is safest to update the view.
-                fireTableDataChanged();
+                if (isFiltering()) {
+                    refreshTree();
+                } else {
+                    fireTableDataChanged();
+                }
             }
         }
     }
@@ -128,28 +137,108 @@ public class ApiTreeTableModel extends TreeTableModel {
         DefaultTableColumnModel model = new DefaultTableColumnModel();
 
         TableColumn col0 = new TableColumn(0);
-        col0.setHeaderValue("API Path");
-        col0.setPreferredWidth(350);
+        col0.setHeaderValue("Group");
+        col0.setPreferredWidth(220);
         model.addColumn(col0);
 
         TableColumn col1 = new TableColumn(1);
-        col1.setHeaderValue("Method");
-        col1.setPreferredWidth(80);
-        col1.setMaxWidth(80);
+        col1.setHeaderValue("API Path");
+        col1.setPreferredWidth(320);
         model.addColumn(col1);
 
         TableColumn col2 = new TableColumn(2);
-        col2.setHeaderValue("Summary");
-        col2.setPreferredWidth(250);
+        col2.setHeaderValue("Method");
+        col2.setPreferredWidth(80);
+        col2.setMaxWidth(80);
         model.addColumn(col2);
 
         TableColumn col3 = new TableColumn(3);
-        col3.setHeaderValue("Selected");
-        col3.setPreferredWidth(80);
-        col3.setMaxWidth(80);
+        col3.setHeaderValue("Summary");
+        col3.setPreferredWidth(250);
         model.addColumn(col3);
 
+        TableColumn col4 = new TableColumn(4);
+        col4.setHeaderValue("Selected");
+        col4.setPreferredWidth(80);
+        col4.setMaxWidth(80);
+        model.addColumn(col4);
+
         return model;
+    }
+
+    /**
+     * Applies all column filters together. Empty text and {@code null} selections
+     * match every value.
+     */
+    public void applyFilters(String group, String path, String method, String summary, Boolean selected) {
+        String groupFilter = normalize(group);
+        String pathFilter = normalize(path);
+        String methodFilter = normalize(method);
+        String summaryFilter = normalize(summary);
+        boolean active = !groupFilter.isEmpty() || !pathFilter.isEmpty() || !methodFilter.isEmpty()
+                || !summaryFilter.isEmpty() || selected != null;
+        if (!active) {
+            clearNodeFilter();
+            return;
+        }
+
+        for (int index = 0; index < rootNode.getChildCount(); index++) {
+            expandNode(rootNode.getChildAt(index));
+        }
+        setNodeFilter(node -> !matchesNode(node, groupFilter, pathFilter, methodFilter, summaryFilter, selected));
+    }
+
+    private boolean matchesNode(TreeNode node, String group, String path, String method, String summary,
+            Boolean selected) {
+        if (!(node instanceof DefaultMutableTreeNode mutableNode)) {
+            return true;
+        }
+        Object data = mutableNode.getUserObject();
+        if (data instanceof ApiInfoWrapper apiInfo) {
+            return matchesApi(apiInfo, group, path, method, summary, selected);
+        }
+        if (data instanceof ApiGroupWrapper groupInfo) {
+            if (matchesGroup(groupInfo, group, path, method, summary, selected)) {
+                return true;
+            }
+            for (int index = 0; index < node.getChildCount(); index++) {
+                TreeNode child = node.getChildAt(index);
+                if (child instanceof DefaultMutableTreeNode childNode
+                        && childNode.getUserObject() instanceof ApiInfoWrapper apiInfo
+                        && matchesApi(apiInfo, group, path, method, summary, selected)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return true;
+    }
+
+    private boolean matchesGroup(ApiGroupWrapper wrapper, String group, String path, String method, String summary,
+            Boolean selected) {
+        return contains(wrapper.group.getDisplayName(), group)
+                && contains(wrapper.group.getBasePath(), path)
+                && method.isEmpty()
+                && contains(wrapper.group.getDescription(), summary)
+                && (selected == null || selected == wrapper.isChecked);
+    }
+
+    private boolean matchesApi(ApiInfoWrapper wrapper, String group, String path, String method, String summary,
+            Boolean selected) {
+        String groupValue = wrapper.group == null ? "" : wrapper.group.getDisplayName();
+        return contains(groupValue, group)
+                && contains(wrapper.api.getPath(), path)
+                && contains(wrapper.api.getMethod(), method)
+                && contains(wrapper.api.getSummary(), summary)
+                && (selected == null || selected == wrapper.isChecked);
+    }
+
+    private static boolean contains(String value, String filter) {
+        return filter.isEmpty() || normalize(value).contains(filter);
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 
     public static class ApiGroupWrapper {
@@ -163,10 +252,16 @@ public class ApiTreeTableModel extends TreeTableModel {
 
     public static class ApiInfoWrapper {
         public WebApiInfo api;
+        public ApiGroup group;
         public boolean isChecked = true;
 
         public ApiInfoWrapper(WebApiInfo api) {
+            this(api, null);
+        }
+
+        public ApiInfoWrapper(WebApiInfo api, ApiGroup group) {
             this.api = api;
+            this.group = group;
         }
     }
 }

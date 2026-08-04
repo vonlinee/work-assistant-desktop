@@ -94,6 +94,28 @@ class SpringMvcApiParserTest {
     }
 
     @Test
+    void usesOpenApiTagAsGroupDisplayMetadata() {
+        String source = """
+                package com.example;
+                import org.springframework.web.bind.annotation.*;
+                import io.swagger.v3.oas.annotations.tags.Tag;
+
+                @RestController
+                @Tag(name = "User management", description = "Operations for application users")
+                public class UserController {
+                    @GetMapping("/users")
+                    public String list() { return ""; }
+                }
+                """;
+
+        ApiGroup group = parser.parse(parse(source)).get(0);
+
+        assertEquals("UserController", group.getName());
+        assertEquals("User management", group.getDisplayName());
+        assertEquals("Operations for application users", group.getDescription());
+    }
+
+    @Test
     void testParsePostMappingWithRequestBody() {
         String source = """
                 package com.example;

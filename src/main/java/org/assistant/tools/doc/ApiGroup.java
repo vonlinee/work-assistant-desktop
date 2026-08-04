@@ -13,6 +13,9 @@ public class ApiGroup {
     /** Group name (usually the controller class simple name) */
     private String name;
 
+    /** Display name from Swagger/OpenAPI metadata, falling back to {@link #name}. */
+    private String displayName;
+
     /** Group description (from Javadoc) */
     private String description;
 
@@ -34,6 +37,14 @@ public class ApiGroup {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getDisplayName() {
+        return displayName == null || displayName.isBlank() ? name : displayName;
+    }
+
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
     }
 
     public String getDescription() {

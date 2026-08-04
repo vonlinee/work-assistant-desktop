@@ -96,10 +96,9 @@ public class SpringMvcApiParser implements FrameworkApiParser {
                 }
 
                 ApiGroup group = new ApiGroup();
-                group.setName(clazz.getNameAsString());
+                ApiGroupMetadataExtractor.apply(clazz, group);
                 group.setControllerClass(getFullyQualifiedName(cu, clazz));
                 group.setBasePath(getClassLevelPath(clazz));
-                group.setDescription(extractJavadocDescription(clazz));
 
                 for (MethodDeclaration method : clazz.getMethods()) {
                     List<WebApiInfo> apis = parseMethod(method, group.getBasePath(), group.getControllerClass());
@@ -373,9 +372,4 @@ public class SpringMvcApiParser implements FrameworkApiParser {
                 .orElse(clazz.getNameAsString());
     }
 
-    private String extractJavadocDescription(ClassOrInterfaceDeclaration clazz) {
-        return clazz.getJavadoc()
-                .map(jd -> jd.getDescription().toText().trim())
-                .orElse("");
-    }
 }
