@@ -2,7 +2,7 @@ package org.assistant.tools.doc.parser;
 
 import org.assistant.tools.doc.ApiDocScanConfig;
 import org.assistant.tools.doc.ApiProject;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.RepeatedTest;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class WebApiScannerTest {
 
-    @Test
+    @RepeatedTest(10)
     void filtersFilesAndReportsParallelParseProgress() throws Exception {
         Path projectRoot = Files.createTempDirectory("api-doc-scanner");
         Path sourceRoot = Files.createDirectories(projectRoot.resolve("src/main/java/com/example"));

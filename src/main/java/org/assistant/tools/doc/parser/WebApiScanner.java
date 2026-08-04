@@ -180,7 +180,9 @@ public class WebApiScanner {
                     try {
                         return processJavaFile(file, javaParsers.get(), typeResolvers.get());
                     } finally {
-                        notifyProgress(listener, completed.incrementAndGet(), files.size(), file);
+                        synchronized (completed) {
+                            notifyProgress(listener, completed.incrementAndGet(), files.size(), file);
+                        }
                     }
                 }));
             }
