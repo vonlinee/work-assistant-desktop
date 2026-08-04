@@ -6,7 +6,6 @@ import org.assistant.tools.doc.parser.WebApiScanner;
 import org.assistant.ui.controls.Button;
 import org.assistant.ui.controls.ComboBox;
 import org.assistant.ui.controls.Label;
-import org.assistant.ui.controls.TextField;
 import org.assistant.ui.pane.BorderPane;
 import org.assistant.ui.pane.HBox;
 import org.assistant.ui.pane.ScrollPane;
@@ -20,6 +19,7 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,21 +47,27 @@ public class ApiDocToolPane extends BorderPane {
             "HEAD", new Color[] { new Color(0x90, 0x12, 0xFE), Color.WHITE },
             "OPTIONS", new Color[] { new Color(0x0D, 0x5A, 0xA7), Color.WHITE });
 
-    private final TextField projectPathField;
+    private final ComboBox<String> projectPathCombo;
     private final TreeTable<Object> apiTable;
     private ApiTreeTableModel treeModel;
     private DefaultMutableTreeNode rootNode;
     private final ComboBox<String> formatCombo;
+    private final ApiDocWorkspaceStore workspaceStore;
     private ApiProject currentProject;
 
     public ApiDocToolPane() {
+        workspaceStore = ApiDocWorkspaceStore.getInstance();
+
         // --- Top: project path + Browse + Parse ---
         HBox topBar = new HBox();
         topBar.add(new Label("Project Path:"));
 
-        projectPathField = new TextField("");
-        projectPathField.setMaximumHeight(25);
-        topBar.add(projectPathField);
+        projectPathCombo = new ComboBox<>();
+        projectPathCombo.setEditable(true);
+        projectPathCombo.setPreferredSize(640, 25);
+        projectPathCombo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 25));
+        loadProjectHistory(workspaceStore.getLastProjectPath());
+        topBar.add(projectPathCombo);
 
         Button browseBtn = new Button("Browse");
         browseBtn.addMouseListener(new MouseAdapter() {
@@ -70,9 +76,15 @@ public class ApiDocToolPane extends BorderPane {
                 JFileChooser chooser = new JFileChooser();
                 chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
                 chooser.setDialogTitle("Select Java Project Root");
+                Path initialDir = workspaceStore.getDefaultProjectDirectory();
+                if (Files.isDirectory(initialDir)) {
+                    chooser.setCurrentDirectory(initialDir.toFile());
+                }
                 int result = chooser.showOpenDialog(ApiDocToolPane.this);
                 if (result == JFileChooser.APPROVE_OPTION) {
-                    projectPathField.setText(chooser.getSelectedFile().getAbsolutePath());
+                    String selectedPath = chooser.getSelectedFile().getAbsolutePath();
+                    setProjectPathInput(selectedPath);
+                    rememberProjectPath(selectedPath);
                 }
             }
         });
@@ -215,7 +227,7 @@ public class ApiDocToolPane extends BorderPane {
     }
 
     private void doParse() {
-        String projectPath = projectPathField.getText().trim();
+        String projectPath = getProjectPathInput();
         if (projectPath.isEmpty()) {
             JOptionPane.showMessageDialog(this, "Please enter a project path.", "Warning", JOptionPane.WARNING_MESSAGE);
             return;
@@ -232,6 +244,7 @@ public class ApiDocToolPane extends BorderPane {
         try {
             WebApiScanner scanner = new WebApiScanner();
             currentProject = scanner.scan(path);
+            rememberProjectPath(projectPath);
 
             // Populate tree
             rootNode = new DefaultMutableTreeNode("APIs");
@@ -292,6 +305,10 @@ public class ApiDocToolPane extends BorderPane {
 
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Export API Documentation");
+        Path initialExportDir = workspaceStore.getDefaultExportDirectory();
+        if (Files.isDirectory(initialExportDir)) {
+            chooser.setCurrentDirectory(initialExportDir.toFile());
+        }
         String defaultName = (currentProject.getProjectName() != null ? currentProject.getProjectName() : "api")
                 + "-api." + exporter.getFileExtension();
         chooser.setSelectedFile(new File(defaultName));
@@ -304,6 +321,10 @@ public class ApiDocToolPane extends BorderPane {
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         try {
             exporter.export(projectToExport, outputFile);
+            File parent = outputFile.getAbsoluteFile().getParentFile();
+            if (parent != null) {
+                workspaceStore.rememberExportDirectory(parent.getAbsolutePath());
+            }
             showExportSuccessDialog(outputFile);
         } catch (Exception ex) {
             log.error("Export failed", ex);
@@ -382,6 +403,43 @@ public class ApiDocToolPane extends BorderPane {
             return null;
         }
         return filtered;
+    }
+
+    private void loadProjectHistory(String preferredPath) {
+        projectPathCombo.removeAllItems();
+        for (String item : workspaceStore.getRecentProjects()) {
+            projectPathCombo.addItem(item);
+        }
+
+        String initialPath = preferredPath;
+        if (initialPath == null || initialPath.isBlank()) {
+            initialPath = workspaceStore.getLastProjectPath();
+        }
+        if (initialPath != null && !initialPath.isBlank()) {
+            setProjectPathInput(initialPath);
+        }
+    }
+
+    private void rememberProjectPath(String projectPath) {
+        workspaceStore.rememberProjectPath(projectPath);
+        loadProjectHistory(workspaceStore.getLastProjectPath());
+    }
+
+    private String getProjectPathInput() {
+        if (projectPathCombo.isEditable()) {
+            Object editorItem = projectPathCombo.getEditor().getItem();
+            return editorItem == null ? "" : editorItem.toString().trim();
+        }
+        Object selectedItem = projectPathCombo.getSelectedItem();
+        return selectedItem == null ? "" : selectedItem.toString().trim();
+    }
+
+    private void setProjectPathInput(String projectPath) {
+        String value = projectPath == null ? "" : projectPath;
+        projectPathCombo.setSelectedItem(value);
+        if (projectPathCombo.isEditable()) {
+            projectPathCombo.getEditor().setItem(value);
+        }
     }
 
     private void setAllChecked(boolean checked) {
