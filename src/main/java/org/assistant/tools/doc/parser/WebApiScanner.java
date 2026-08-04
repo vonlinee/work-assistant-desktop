@@ -159,7 +159,7 @@ public class WebApiScanner {
         for (int i = 0; i < files.size(); i++) {
             checkCancelled();
             Path file = files.get(i);
-            result.add(processJavaFile(file, javaParser, typeResolver));
+            result.add(processJavaFile(file, javaParser, typeResolver, projectInfo.getProjectRoot()));
             notifyProgress(listener, i + 1, files.size(), file);
         }
         return result;
@@ -178,7 +178,8 @@ public class WebApiScanner {
                 futures.add(executor.submit(() -> {
                     checkCancelled();
                     try {
-                        return processJavaFile(file, javaParsers.get(), typeResolvers.get());
+                        return processJavaFile(file, javaParsers.get(), typeResolvers.get(),
+                                projectInfo.getProjectRoot());
                     } finally {
                         synchronized (completed) {
                             notifyProgress(listener, completed.incrementAndGet(), files.size(), file);
@@ -205,7 +206,8 @@ public class WebApiScanner {
         }
     }
 
-    private List<ApiGroup> processJavaFile(Path file, JavaParser javaParser, TypeResolver typeResolver) {
+    private List<ApiGroup> processJavaFile(Path file, JavaParser javaParser, TypeResolver typeResolver,
+            Path projectRoot) {
         try {
             ParseResult<CompilationUnit> result = javaParser.parse(file);
             if (!result.isSuccessful() || result.getResult().isEmpty()) {
@@ -218,6 +220,8 @@ public class WebApiScanner {
             for (FrameworkApiParser parser : parsers) {
                 if (parser.supports(cu)) {
                     List<ApiGroup> groups = parser.parse(cu, typeResolver);
+                    String sourceFile = toDisplayPath(file, projectRoot);
+                    groups.forEach(group -> group.setSourceFile(sourceFile));
                     return groups;
                 }
             }
@@ -225,6 +229,17 @@ public class WebApiScanner {
             log.warn("Cannot read file: {}", file, e);
         }
         return Collections.emptyList();
+    }
+
+    private static String toDisplayPath(Path file, Path projectRoot) {
+        Path normalizedFile = file.toAbsolutePath().normalize();
+        if (projectRoot != null) {
+            Path normalizedRoot = projectRoot.toAbsolutePath().normalize();
+            if (normalizedFile.startsWith(normalizedRoot)) {
+                return normalizedRoot.relativize(normalizedFile).toString().replace('\\', '/');
+            }
+        }
+        return normalizedFile.toString().replace('\\', '/');
     }
 
     private static List<Pattern> compilePatterns(List<String> globs) {

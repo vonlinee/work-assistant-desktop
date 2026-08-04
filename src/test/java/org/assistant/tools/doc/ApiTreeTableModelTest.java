@@ -12,6 +12,8 @@ class ApiTreeTableModelTest {
     void filtersEveryColumnAndKeepsMatchingParentGroup() {
         ApiGroup users = group("User management", "/users", "GET", "List users", true);
         ApiGroup orders = group("Order management", "/orders", "POST", "Create order", false);
+        users.setSourceFile("src/main/java/example/UserController.java");
+        orders.setSourceFile("src/main/java/example/OrderController.java");
         DefaultMutableTreeNode root = new DefaultMutableTreeNode("APIs");
         addGroup(root, users, true);
         addGroup(root, orders, false);
@@ -35,9 +37,15 @@ class ApiTreeTableModelTest {
         assertEquals(1, model.getVisibleNodes().size());
         assertEquals("Order management", model.getColumnValue(model.getVisibleNodes().get(0), 0));
 
+        model.applyFilters("", "OrderController.java", "", "", "", null);
+        assertEquals(1, visibleApiCount(model));
+        assertEquals("src/main/java/example/OrderController.java",
+                model.getColumnValue(model.getVisibleNodes().get(0), 5));
+        assertEquals("", model.getColumnValue(model.getVisibleNodes().get(1), 5));
+
         model.applyFilters("", "", "", "", null);
         assertEquals(4, model.getVisibleNodes().size());
-        assertEquals(5, model.getColumnCount());
+        assertEquals(6, model.getColumnCount());
     }
 
     private static ApiGroup group(String displayName, String path, String method, String summary, boolean checked) {

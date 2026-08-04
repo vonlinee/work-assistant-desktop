@@ -23,6 +23,8 @@ class ApiTreeTablePresentationTest {
         assertEquals(2, table.getColumnModel().getColumn(1).getModelIndex());
         assertEquals("API Path", table.getColumnModel().getColumn(2).getHeaderValue());
         assertEquals(1, table.getColumnModel().getColumn(2).getModelIndex());
+        assertEquals("Source File", table.getColumnModel().getColumn(3).getHeaderValue());
+        assertEquals(5, table.getColumnModel().getColumn(3).getModelIndex());
 
         model.unbindTable();
     }

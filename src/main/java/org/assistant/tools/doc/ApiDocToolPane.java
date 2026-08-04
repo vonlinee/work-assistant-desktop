@@ -60,6 +60,7 @@ public class ApiDocToolPane extends BorderPane {
     private DefaultMutableTreeNode rootNode;
     private final ComboBox<String> formatCombo;
     private final JTextField groupFilterField;
+    private final JTextField sourceFileFilterField;
     private final JTextField pathFilterField;
     private final JComboBox<String> methodFilterCombo;
     private final JTextField summaryFilterField;
@@ -135,6 +136,7 @@ public class ApiDocToolPane extends BorderPane {
         installMethodCellRenderer();
 
         groupFilterField = new JTextField();
+        sourceFileFilterField = new JTextField();
         pathFilterField = new JTextField();
         methodFilterCombo = new JComboBox<>(new String[] {
                 "All", "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS" });
@@ -382,11 +384,12 @@ public class ApiDocToolPane extends BorderPane {
     private JPanel createFilterPanel() {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
-        String[] labels = { "Group", "Method", "API Path", "Summary", "Selected" };
+        String[] labels = { "Group", "Method", "API Path", "Source File", "Summary", "Selected" };
         JComponent[] fields = {
-                groupFilterField, methodFilterCombo, pathFilterField, summaryFilterField, selectedFilterCombo
+                groupFilterField, methodFilterCombo, pathFilterField, sourceFileFilterField, summaryFilterField,
+                selectedFilterCombo
         };
-        double[] weights = { 0.22, 0.10, 0.30, 0.28, 0.10 };
+        double[] weights = { 0.16, 0.08, 0.22, 0.24, 0.22, 0.08 };
         for (int index = 0; index < fields.length; index++) {
             GridBagConstraints labelConstraints = new GridBagConstraints();
             labelConstraints.gridx = index;
@@ -492,6 +495,7 @@ public class ApiDocToolPane extends BorderPane {
             }
         };
         groupFilterField.getDocument().addDocumentListener(documentListener);
+        sourceFileFilterField.getDocument().addDocumentListener(documentListener);
         pathFilterField.getDocument().addDocumentListener(documentListener);
         summaryFilterField.getDocument().addDocumentListener(documentListener);
         methodFilterCombo.addActionListener(event -> applyTableFilters());
@@ -509,8 +513,8 @@ public class ApiDocToolPane extends BorderPane {
             case "Unselected" -> Boolean.FALSE;
             default -> null;
         };
-        treeModel.applyFilters(groupFilterField.getText(), pathFilterField.getText(), method,
-                summaryFilterField.getText(), selected);
+        treeModel.applyFilters(groupFilterField.getText(), sourceFileFilterField.getText(),
+                pathFilterField.getText(), method, summaryFilterField.getText(), selected);
     }
 
     private ProgressDialog createProgressDialog(String title, boolean indeterminate, int maximum) {

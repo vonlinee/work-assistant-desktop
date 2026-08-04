@@ -28,6 +28,9 @@ public class ApiGroup {
     /** Full qualified class name of the controller */
     private String controllerClass;
 
+    /** Project-relative path of the source file declaring this API group. */
+    private String sourceFile;
+
     /** Endpoints in this group */
     private List<WebApiInfo> apis = new ArrayList<>();
 
@@ -69,6 +72,14 @@ public class ApiGroup {
 
     public void setControllerClass(String controllerClass) {
         this.controllerClass = controllerClass;
+    }
+
+    public String getSourceFile() {
+        return sourceFile;
+    }
+
+    public void setSourceFile(String sourceFile) {
+        this.sourceFile = sourceFile;
     }
 
     public List<WebApiInfo> getApis() {

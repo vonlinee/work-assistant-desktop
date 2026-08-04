@@ -51,6 +51,7 @@ class WebApiScannerTest {
         ApiProject project = scanner.scan(scanner.createScanPlan(projectInfo, new ApiDocScanConfig()), null);
         var api = project.getGroups().get(0).getApis().get(0);
 
+        assertEquals("src/main/java/com/example/UserController.java", project.getGroups().get(0).getSourceFile());
         assertEquals(2, api.getParams().get(0).getFields().size());
         assertEquals(2, api.getReturnTypeFields().size());
         assertEquals(2, api.getResponses().get(0).getFields().size());
@@ -94,6 +95,10 @@ class WebApiScannerTest {
         assertEquals(2, progress.get());
         assertEquals(2, project.getGroups().size());
         assertEquals(2, project.getGroups().stream().mapToInt(group -> group.getApis().size()).sum());
+        assertEquals(List.of(
+                "src/main/java/com/example/OrderController.java",
+                "src/main/java/com/example/UserController.java"),
+                project.getGroups().stream().map(group -> group.getSourceFile()).sorted().toList());
     }
 
     private static String controllerSource(String className, String path) {

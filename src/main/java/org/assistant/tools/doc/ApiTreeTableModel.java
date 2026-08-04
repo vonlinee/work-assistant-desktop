@@ -32,6 +32,8 @@ public class ApiTreeTableModel extends TreeTableModel {
                         return gw.group.getDescription();
                     case 4:
                         return gw.isChecked;
+                    case 5:
+                        return gw.group.getSourceFile();
                 }
             } else if (data instanceof ApiInfoWrapper) {
                 ApiInfoWrapper aw = (ApiInfoWrapper) data;
@@ -48,6 +50,8 @@ public class ApiTreeTableModel extends TreeTableModel {
                                 : (aw.api.isDeprecated() ? "DEPRECATED" : "");
                     case 4:
                         return aw.isChecked;
+                    case 5:
+                        return "";
                 }
             }
         }
@@ -152,6 +156,11 @@ public class ApiTreeTableModel extends TreeTableModel {
         col1.setPreferredWidth(320);
         model.addColumn(col1);
 
+        TableColumn col5 = new TableColumn(5);
+        col5.setHeaderValue("Source File");
+        col5.setPreferredWidth(360);
+        model.addColumn(col5);
+
         TableColumn col3 = new TableColumn(3);
         col3.setHeaderValue("Summary");
         col3.setPreferredWidth(250);
@@ -171,11 +180,21 @@ public class ApiTreeTableModel extends TreeTableModel {
      * match every value.
      */
     public void applyFilters(String group, String path, String method, String summary, Boolean selected) {
+        applyFilters(group, "", path, method, summary, selected);
+    }
+
+    /**
+     * Applies all column filters, including the source file shown on parent rows.
+     */
+    public void applyFilters(String group, String sourceFile, String path, String method, String summary,
+            Boolean selected) {
         String groupFilter = normalize(group);
+        String sourceFileFilter = normalize(sourceFile);
         String pathFilter = normalize(path);
         String methodFilter = normalize(method);
         String summaryFilter = normalize(summary);
-        boolean active = !groupFilter.isEmpty() || !pathFilter.isEmpty() || !methodFilter.isEmpty()
+        boolean active = !groupFilter.isEmpty() || !sourceFileFilter.isEmpty() || !pathFilter.isEmpty()
+                || !methodFilter.isEmpty()
                 || !summaryFilter.isEmpty() || selected != null;
         if (!active) {
             clearNodeFilter();
@@ -185,27 +204,28 @@ public class ApiTreeTableModel extends TreeTableModel {
         for (int index = 0; index < rootNode.getChildCount(); index++) {
             expandNode(rootNode.getChildAt(index));
         }
-        setNodeFilter(node -> !matchesNode(node, groupFilter, pathFilter, methodFilter, summaryFilter, selected));
+        setNodeFilter(node -> !matchesNode(node, groupFilter, sourceFileFilter, pathFilter, methodFilter,
+                summaryFilter, selected));
     }
 
-    private boolean matchesNode(TreeNode node, String group, String path, String method, String summary,
-            Boolean selected) {
+    private boolean matchesNode(TreeNode node, String group, String sourceFile, String path, String method,
+            String summary, Boolean selected) {
         if (!(node instanceof DefaultMutableTreeNode mutableNode)) {
             return true;
         }
         Object data = mutableNode.getUserObject();
         if (data instanceof ApiInfoWrapper apiInfo) {
-            return matchesApi(apiInfo, group, path, method, summary, selected);
+            return matchesApi(apiInfo, group, sourceFile, path, method, summary, selected);
         }
         if (data instanceof ApiGroupWrapper groupInfo) {
-            if (matchesGroup(groupInfo, group, path, method, summary, selected)) {
+            if (matchesGroup(groupInfo, group, sourceFile, path, method, summary, selected)) {
                 return true;
             }
             for (int index = 0; index < node.getChildCount(); index++) {
                 TreeNode child = node.getChildAt(index);
                 if (child instanceof DefaultMutableTreeNode childNode
                         && childNode.getUserObject() instanceof ApiInfoWrapper apiInfo
-                        && matchesApi(apiInfo, group, path, method, summary, selected)) {
+                        && matchesApi(apiInfo, group, sourceFile, path, method, summary, selected)) {
                     return true;
                 }
             }
@@ -214,19 +234,22 @@ public class ApiTreeTableModel extends TreeTableModel {
         return true;
     }
 
-    private boolean matchesGroup(ApiGroupWrapper wrapper, String group, String path, String method, String summary,
-            Boolean selected) {
+    private boolean matchesGroup(ApiGroupWrapper wrapper, String group, String sourceFile, String path, String method,
+            String summary, Boolean selected) {
         return contains(wrapper.group.getDisplayName(), group)
+                && contains(wrapper.group.getSourceFile(), sourceFile)
                 && contains(wrapper.group.getBasePath(), path)
                 && method.isEmpty()
                 && contains(wrapper.group.getDescription(), summary)
                 && (selected == null || selected == wrapper.isChecked);
     }
 
-    private boolean matchesApi(ApiInfoWrapper wrapper, String group, String path, String method, String summary,
-            Boolean selected) {
+    private boolean matchesApi(ApiInfoWrapper wrapper, String group, String sourceFile, String path, String method,
+            String summary, Boolean selected) {
         String groupValue = wrapper.group == null ? "" : wrapper.group.getDisplayName();
+        String sourceFileValue = wrapper.group == null ? "" : wrapper.group.getSourceFile();
         return contains(groupValue, group)
+                && contains(sourceFileValue, sourceFile)
                 && contains(wrapper.api.getPath(), path)
                 && contains(wrapper.api.getMethod(), method)
                 && contains(wrapper.api.getSummary(), summary)

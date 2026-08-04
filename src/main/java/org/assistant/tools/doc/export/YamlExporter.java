@@ -46,6 +46,7 @@ public class YamlExporter implements ApiExporter {
             gMap.put("basePath", group.getBasePath());
             gMap.put("description", group.getDescription());
             gMap.put("controllerClass", group.getControllerClass());
+            gMap.put("sourceFile", group.getSourceFile());
 
             List<Map<String, Object>> apiList = new ArrayList<>();
             for (WebApiInfo api : group.getApis()) {
