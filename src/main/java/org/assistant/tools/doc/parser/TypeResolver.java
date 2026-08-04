@@ -3,12 +3,17 @@ package org.assistant.tools.doc.parser;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.NodeList;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.AnnotationExpr;
 import com.github.javaparser.ast.expr.MemberValuePair;
+import com.github.javaparser.ast.type.ArrayType;
+import com.github.javaparser.ast.type.ClassOrInterfaceType;
+import com.github.javaparser.ast.type.Type;
+import com.github.javaparser.ast.type.WildcardType;
 import org.assistant.tools.doc.FieldInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,19 +61,16 @@ public class TypeResolver {
             "HttpServletRequest", "HttpServletResponse",
             "ResponseEntity", "ModelAndView");
 
-    /**
-     * Wrapper/collection types whose generic argument should be resolved instead
-     */
-    private static final Set<String> WRAPPER_TYPES = Set.of(
+    /** Framework containers that do not contribute fields to the HTTP payload. */
+    private static final Set<String> TRANSPARENT_WRAPPER_TYPES = Set.of(
             "List", "ArrayList", "LinkedList",
             "Set", "HashSet", "LinkedHashSet", "TreeSet",
             "Collection", "Iterable",
-            "Optional",
-            "ResponseEntity", "Result", "ApiResponse", "BaseResponse",
-            "Page", "PageInfo");
+            "Optional", "ResponseEntity",
+            "Mono", "Flux", "Future", "CompletableFuture");
 
     /** Max recursion depth for nested type resolution */
-    private static final int MAX_DEPTH = 3;
+    private static final int MAX_DEPTH = 5;
 
     private final List<Path> sourceRoots;
     private final JavaParser javaParser;
@@ -95,41 +97,62 @@ public class TypeResolver {
      * @return list of fields, empty if not resolvable or simple type
      */
     public List<FieldInfo> resolve(String typeName) {
-        return resolve(typeName, 0);
+        if (typeName == null || typeName.isBlank()) {
+            return Collections.emptyList();
+        }
+        ParseResult<Type> result = javaParser.parseType(typeName.trim());
+        if (!result.isSuccessful() || result.getResult().isEmpty()) {
+            log.debug("Cannot parse Java type: {}", typeName);
+            return Collections.emptyList();
+        }
+        return resolve(result.getResult().get(), 0);
     }
 
-    private List<FieldInfo> resolve(String typeName, int depth) {
-        if (typeName == null || typeName.isEmpty() || depth > MAX_DEPTH) {
+    private List<FieldInfo> resolve(Type type, int depth) {
+        if (type == null || depth > MAX_DEPTH) {
             return Collections.emptyList();
         }
 
         // Strip generics wrapper: List<UserDto> → UserDto
-        String innerType = unwrapType(typeName);
-
-        if (!isComplexType(innerType)) {
+        Type payloadType = unwrapTransparentType(type);
+        if (payloadType.isArrayType()) {
+            return resolve(payloadType.asArrayType().getComponentType(), depth);
+        }
+        if (!payloadType.isClassOrInterfaceType()) {
             return Collections.emptyList();
         }
 
-        if (resolvedCache.containsKey(innerType)) {
-            return resolvedCache.get(innerType);
+        ClassOrInterfaceType classType = payloadType.asClassOrInterfaceType();
+        String simpleTypeName = classType.getNameAsString();
+        if (!isComplexType(simpleTypeName)) {
+            return Collections.emptyList();
+        }
+
+        String cacheKey = classType.asString();
+        if (resolvedCache.containsKey(cacheKey)) {
+            return resolvedCache.get(cacheKey);
         }
 
         // Prevent infinite recursion for circular references
-        if (resolving.contains(innerType)) {
+        if (resolving.contains(cacheKey)) {
             return Collections.emptyList();
         }
-        resolving.add(innerType);
+        resolving.add(cacheKey);
 
         try {
-            List<FieldInfo> fields = resolveFromSource(innerType, depth);
-            resolvedCache.put(innerType, fields);
+            List<FieldInfo> fields = resolveFromSource(classType, simpleTypeName, depth);
+            if (fields.isEmpty() && classType.getTypeArguments().isPresent()
+                    && classType.getTypeArguments().get().size() == 1) {
+                fields = resolve(classType.getTypeArguments().get().get(0), depth);
+            }
+            resolvedCache.put(cacheKey, fields);
             return fields;
         } finally {
-            resolving.remove(innerType);
+            resolving.remove(cacheKey);
         }
     }
 
-    private List<FieldInfo> resolveFromSource(String simpleTypeName, int depth) {
+    private List<FieldInfo> resolveFromSource(ClassOrInterfaceType resolvedType, String simpleTypeName, int depth) {
         ensureIndexBuilt();
 
         List<Path> candidates = classIndex.getOrDefault(simpleTypeName, Collections.emptyList());
@@ -139,7 +162,7 @@ public class TypeResolver {
 
         // Try each candidate (may be multiple files with the same class name)
         for (Path sourcePath : candidates) {
-            List<FieldInfo> fields = parseClassFields(sourcePath, simpleTypeName, depth);
+            List<FieldInfo> fields = parseClassFields(sourcePath, simpleTypeName, resolvedType, depth);
             if (!fields.isEmpty()) {
                 return fields;
             }
@@ -148,7 +171,8 @@ public class TypeResolver {
         return Collections.emptyList();
     }
 
-    private List<FieldInfo> parseClassFields(Path sourcePath, String className, int depth) {
+    private List<FieldInfo> parseClassFields(Path sourcePath, String className, ClassOrInterfaceType resolvedType,
+            int depth) {
         try {
             ParseResult<CompilationUnit> result = javaParser.parse(sourcePath);
             if (!result.isSuccessful() || result.getResult().isEmpty()) {
@@ -160,7 +184,7 @@ public class TypeResolver {
             // Find the class declaration
             for (ClassOrInterfaceDeclaration clazz : cu.findAll(ClassOrInterfaceDeclaration.class)) {
                 if (clazz.getNameAsString().equals(className)) {
-                    return extractFields(clazz, depth);
+                    return extractFields(clazz, resolvedType, depth);
                 }
             }
 
@@ -179,8 +203,10 @@ public class TypeResolver {
         return Collections.emptyList();
     }
 
-    private List<FieldInfo> extractFields(ClassOrInterfaceDeclaration clazz, int depth) {
+    private List<FieldInfo> extractFields(ClassOrInterfaceDeclaration clazz, ClassOrInterfaceType resolvedType,
+            int depth) {
         List<FieldInfo> fields = new ArrayList<>();
+        Map<String, Type> typeBindings = createTypeBindings(clazz, resolvedType);
 
         for (FieldDeclaration fieldDecl : clazz.getFields()) {
             // Skip static fields
@@ -191,7 +217,8 @@ public class TypeResolver {
             for (VariableDeclarator var : fieldDecl.getVariables()) {
                 FieldInfo field = new FieldInfo();
                 field.setName(var.getNameAsString());
-                field.setType(var.getTypeAsString());
+                Type fieldType = substituteType(var.getType(), typeBindings);
+                field.setType(fieldType.asString());
 
                 // Extract Javadoc comment
                 fieldDecl.getJavadoc().ifPresent(javadoc -> {
@@ -223,7 +250,7 @@ public class TypeResolver {
                 extractFieldAnnotations(fieldDecl, field);
 
                 // Recursively resolve nested complex types
-                List<FieldInfo> children = resolve(var.getTypeAsString(), depth + 1);
+                List<FieldInfo> children = resolve(fieldType, depth + 1);
                 if (!children.isEmpty()) {
                     field.setChildren(children);
                 }
@@ -233,6 +260,63 @@ public class TypeResolver {
         }
 
         return fields;
+    }
+
+    private Map<String, Type> createTypeBindings(ClassOrInterfaceDeclaration clazz,
+            ClassOrInterfaceType resolvedType) {
+        Map<String, Type> bindings = new HashMap<>();
+        NodeList<Type> arguments = resolvedType.getTypeArguments().orElseGet(NodeList::new);
+        int bindingCount = Math.min(clazz.getTypeParameters().size(), arguments.size());
+        for (int index = 0; index < bindingCount; index++) {
+            bindings.put(clazz.getTypeParameters().get(index).getNameAsString(), arguments.get(index).clone());
+        }
+        return bindings;
+    }
+
+    private Type substituteType(Type sourceType, Map<String, Type> bindings) {
+        if (bindings.isEmpty()) {
+            return sourceType.clone();
+        }
+        if (sourceType.isArrayType()) {
+            ArrayType arrayType = sourceType.asArrayType().clone();
+            arrayType.setComponentType(substituteType(arrayType.getComponentType(), bindings));
+            return arrayType;
+        }
+        if (sourceType.isWildcardType()) {
+            WildcardType wildcard = sourceType.asWildcardType().clone();
+            wildcard.getExtendedType().ifPresent(type -> {
+                Type substituted = substituteType(type, bindings);
+                if (substituted.isReferenceType()) {
+                    wildcard.setExtendedType(substituted.asReferenceType());
+                }
+            });
+            wildcard.getSuperType().ifPresent(type -> {
+                Type substituted = substituteType(type, bindings);
+                if (substituted.isReferenceType()) {
+                    wildcard.setSuperType(substituted.asReferenceType());
+                }
+            });
+            return wildcard;
+        }
+        if (!sourceType.isClassOrInterfaceType()) {
+            return sourceType.clone();
+        }
+
+        ClassOrInterfaceType classType = sourceType.asClassOrInterfaceType();
+        if (classType.getScope().isEmpty() && classType.getTypeArguments().isEmpty()) {
+            Type replacement = bindings.get(classType.getNameAsString());
+            if (replacement != null) {
+                return replacement.clone();
+            }
+        }
+
+        ClassOrInterfaceType substituted = classType.clone();
+        classType.getTypeArguments().ifPresent(arguments -> {
+            NodeList<Type> substitutedArguments = new NodeList<>();
+            arguments.forEach(argument -> substitutedArguments.add(substituteType(argument, bindings)));
+            substituted.setTypeArguments(substitutedArguments);
+        });
+        return substituted;
     }
 
     /**
@@ -311,21 +395,28 @@ public class TypeResolver {
      * Unwrap generic wrapper types to get the inner type.
      * e.g. "List<UserDto>" → "UserDto", "ResponseEntity<List<Order>>" → "Order"
      */
-    private String unwrapType(String typeName) {
-        String current = typeName;
-        for (int i = 0; i < 5; i++) { // max unwrap iterations
-            int ltIdx = current.indexOf('<');
-            if (ltIdx < 0)
-                break;
-
-            String outer = current.substring(0, ltIdx);
-            String inner = current.substring(ltIdx + 1, current.lastIndexOf('>'));
-
-            if (WRAPPER_TYPES.contains(outer)) {
-                current = inner.trim();
+    private Type unwrapTransparentType(Type type) {
+        Type current = type;
+        for (int index = 0; index < 8; index++) {
+            if (current.isWildcardType()) {
+                WildcardType wildcard = current.asWildcardType();
+                current = wildcard.getExtendedType().orElseGet(() -> wildcard.getSuperType().orElse(null));
+                if (current == null) {
+                    return type;
+                }
+                continue;
+            }
+            if (!current.isClassOrInterfaceType()) {
+                return current;
+            }
+            ClassOrInterfaceType classType = current.asClassOrInterfaceType();
+            if (TRANSPARENT_WRAPPER_TYPES.contains(classType.getNameAsString())
+                    && classType.getTypeArguments().isPresent()
+                    && !classType.getTypeArguments().get().isEmpty()) {
+                current = classType.getTypeArguments().get().get(0);
             } else {
                 // Not a wrapper — the outer type itself is complex
-                return outer;
+                return current;
             }
         }
         return current;

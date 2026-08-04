@@ -27,6 +27,14 @@ class WebApiScannerTest {
                     Integer age;
                 }
                 """);
+        Files.writeString(sourceRoot.resolve("ApiResult.java"), """
+                package com.example;
+                class ApiResult<T> {
+                    Integer code;
+                    T data;
+                    String message;
+                }
+                """);
         Files.writeString(sourceRoot.resolve("UserController.java"), """
                 package com.example;
                 import org.springframework.web.bind.annotation.*;
@@ -38,7 +46,7 @@ class WebApiScannerTest {
                     @PostMapping(value = "/users", consumes = "application/json", produces = "application/json")
                     @ApiResponse(responseCode = "201", description = "Created",
                         content = @Content(schema = @Schema(implementation = UserDto.class)))
-                    UserDto create(@RequestBody UserDto request) { return null; }
+                    ApiResult<List<UserDto>> create(@RequestBody UserDto request) { return null; }
                 }
                 """);
 
@@ -53,7 +61,11 @@ class WebApiScannerTest {
 
         assertEquals("src/main/java/com/example/UserController.java", project.getGroups().get(0).getSourceFile());
         assertEquals(2, api.getParams().get(0).getFields().size());
-        assertEquals(2, api.getReturnTypeFields().size());
+        assertEquals(3, api.getReturnTypeFields().size());
+        var data = api.getReturnTypeFields().stream()
+                .filter(field -> "data".equals(field.getName())).findFirst().orElseThrow();
+        assertEquals("List<UserDto>", data.getType());
+        assertEquals(2, data.getChildren().size());
         assertEquals(2, api.getResponses().get(0).getFields().size());
         assertEquals("name", api.getResponses().get(0).getFields().get(0).getName());
     }

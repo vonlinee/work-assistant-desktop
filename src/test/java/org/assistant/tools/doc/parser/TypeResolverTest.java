@@ -103,6 +103,27 @@ class TypeResolverTest {
                 }
                 """);
 
+        Files.writeString(srcRoot.resolve("ApiResult.java"), """
+                package com.example.dto;
+
+                public class ApiResult<T> {
+                    private Integer code;
+                    private T data;
+                    private String message;
+                }
+                """);
+
+        Files.writeString(srcRoot.resolve("PagePayload.java"), """
+                package com.example.dto;
+
+                import java.util.List;
+
+                public class PagePayload<T> {
+                    private List<T> items;
+                    private Long total;
+                }
+                """);
+
         resolver = new TypeResolver(List.of(tempDir.resolve("src/main/java")));
     }
 
@@ -198,6 +219,50 @@ class TypeResolverTest {
     }
 
     @Test
+    void resolvesGenericResponseWithObjectPayload() {
+        List<FieldInfo> fields = resolver.resolve("ApiResult<UserDto>");
+
+        assertEquals(List.of("code", "data", "message"), fields.stream().map(FieldInfo::getName).toList());
+        FieldInfo data = field(fields, "data");
+        assertEquals("UserDto", data.getType());
+        assertEquals(5, data.getChildren().size());
+        assertEquals("id", data.getChildren().get(0).getName());
+    }
+
+    @Test
+    void resolvesGenericResponseWithCollectionAndArrayPayloads() {
+        FieldInfo listData = field(resolver.resolve("ApiResult<List<UserDto>>"), "data");
+        assertEquals("List<UserDto>", listData.getType());
+        assertEquals(5, listData.getChildren().size());
+
+        FieldInfo arrayData = field(resolver.resolve("ApiResult<UserDto[]>"), "data");
+        assertEquals("UserDto[]", arrayData.getType());
+        assertEquals(5, arrayData.getChildren().size());
+    }
+
+    @Test
+    void resolvesNestedGenericWrappersAndKeepsCacheEntriesSeparate() {
+        List<FieldInfo> fields = resolver.resolve("ResponseEntity<ApiResult<PagePayload<UserDto>>>");
+        FieldInfo data = field(fields, "data");
+        assertEquals("PagePayload<UserDto>", data.getType());
+        FieldInfo items = field(data.getChildren(), "items");
+        assertEquals("List<UserDto>", items.getType());
+        assertEquals(5, items.getChildren().size());
+
+        FieldInfo orderData = field(resolver.resolve("ApiResult<OrderDto>"), "data");
+        assertNotNull(field(orderData.getChildren(), "order_id"));
+        assertTrue(orderData.getChildren().stream().noneMatch(field -> "name".equals(field.getName())));
+    }
+
+    @Test
+    void fallsBackToPayloadWhenExternalWrapperSourceIsUnavailable() {
+        List<FieldInfo> fields = resolver.resolve("ExternalResult<UserDto>");
+
+        assertEquals(5, fields.size());
+        assertNotNull(field(fields, "name"));
+    }
+
+    @Test
     void testResolveEnum() {
         // Enums should not be resolved
         List<FieldInfo> fields = resolver.resolve("Status");
@@ -216,5 +281,9 @@ class TypeResolverTest {
     void testResolveUnknownType() {
         List<FieldInfo> fields = resolver.resolve("NonExistentClass");
         assertTrue(fields.isEmpty());
+    }
+
+    private FieldInfo field(List<FieldInfo> fields, String name) {
+        return fields.stream().filter(field -> name.equals(field.getName())).findFirst().orElseThrow();
     }
 }

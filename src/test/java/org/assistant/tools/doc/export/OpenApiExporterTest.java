@@ -89,6 +89,40 @@ class OpenApiExporterTest {
         assertTrue(content.contains("/api/users"));
     }
 
+    @Test
+    void exportsNestedCollectionFieldAsArraySchema() throws IOException {
+        ApiProject project = buildSampleProject();
+        WebApiInfo api = project.getGroups().get(0).getApis().get(0);
+        api.setReturnType("ApiResult<List<User>>");
+
+        FieldInfo id = new FieldInfo();
+        id.setName("id");
+        id.setType("Long");
+        FieldInfo data = new FieldInfo();
+        data.setName("data");
+        data.setType("List<User>");
+        data.setChildren(List.of(id));
+        FieldInfo code = new FieldInfo();
+        code.setName("code");
+        code.setType("Integer");
+        api.setReturnTypeFields(List.of(code, data));
+
+        File output = tempDir.resolve("nested-openapi.yaml").toFile();
+        new OpenApiExporter(OpenApiExporter.OpenApiVersion.V3_0).export(project, output);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> spec = new Yaml().load(Files.readString(output.toPath()));
+        Map<String, Object> paths = map(spec.get("paths"));
+        Map<String, Object> operation = map(map(paths.get("/api/users")).get("get"));
+        Map<String, Object> response = map(map(operation.get("responses")).get("200"));
+        Map<String, Object> content = map(response.get("content"));
+        Map<String, Object> schema = map(map(content.get("application/json")).get("schema"));
+        Map<String, Object> dataSchema = map(map(schema.get("properties")).get("data"));
+
+        assertEquals("array", dataSchema.get("type"));
+        assertTrue(map(map(dataSchema.get("items")).get("properties")).containsKey("id"));
+    }
+
     private ApiProject buildSampleProject() {
         ApiProject project = new ApiProject();
         project.setProjectName("Test Project");
@@ -138,5 +172,10 @@ class OpenApiExporterTest {
 
         project.addGroup(group);
         return project;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> map(Object value) {
+        return (Map<String, Object>) value;
     }
 }

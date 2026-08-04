@@ -445,7 +445,7 @@ public class OpenApiExporter implements ApiExporter {
         for (FieldInfo field : fields) {
             Map<String, Object> prop = new LinkedHashMap<>();
             if (field.hasChildren()) {
-                prop = buildSchemaFromFields(field.getChildren());
+                prop = buildSchema(field.getType(), field.getChildren());
             } else {
                 prop.put("type", javaTypeToOpenApiType(field.getType()));
             }
