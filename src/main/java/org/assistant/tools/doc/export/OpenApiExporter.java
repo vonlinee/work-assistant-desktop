@@ -152,13 +152,14 @@ public class OpenApiExporter implements ApiExporter {
                 // OpenAPI 3.x uses requestBody
                 requestBody = new LinkedHashMap<>();
                 Map<String, Object> content = new LinkedHashMap<>();
-                String mediaType = !api.getConsumes().isEmpty() ? api.getConsumes().get(0) : "application/json";
-                Map<String, Object> schema = param.hasFields()
-                        ? buildSchemaFromFields(param.getFields())
-                        : Map.of("type", javaTypeToOpenApiType(param.getDataType()));
-                Map<String, Object> mediaContent = new LinkedHashMap<>();
-                mediaContent.put("schema", schema);
-                content.put(mediaType, mediaContent);
+                List<String> mediaTypes = api.getConsumes().isEmpty()
+                        ? List.of("application/json") : api.getConsumes();
+                Map<String, Object> schema = buildSchema(param.getDataType(), param.getFields());
+                for (String mediaType : mediaTypes) {
+                    Map<String, Object> mediaContent = new LinkedHashMap<>();
+                    mediaContent.put("schema", schema);
+                    content.put(mediaType, mediaContent);
+                }
                 requestBody.put("content", content);
                 if (param.isRequired())
                     requestBody.put("required", true);
@@ -177,6 +178,9 @@ public class OpenApiExporter implements ApiExporter {
                 if (param.getDefaultValue() != null) {
                     schema.put("default", param.getDefaultValue());
                 }
+                if (param.getExample() != null) {
+                    p.put("example", param.getExample());
+                }
                 parameters.add(p);
             }
         }
@@ -187,26 +191,7 @@ public class OpenApiExporter implements ApiExporter {
             op.put("requestBody", requestBody);
 
         // Responses
-        Map<String, Object> responses = new LinkedHashMap<>();
-        Map<String, Object> resp200 = new LinkedHashMap<>();
-        resp200.put("description", "Successful operation");
-        if (api.getReturnType() != null && !"void".equals(api.getReturnType())) {
-            String mediaType = !api.getProduces().isEmpty() ? api.getProduces().get(0) : "application/json";
-            Map<String, Object> content = new LinkedHashMap<>();
-            Map<String, Object> mediaContent = new LinkedHashMap<>();
-            Map<String, Object> schema;
-            if (api.getReturnTypeFields() != null && !api.getReturnTypeFields().isEmpty()) {
-                schema = buildSchemaFromFields(api.getReturnTypeFields());
-            } else {
-                schema = new LinkedHashMap<>();
-                schema.put("type", javaTypeToOpenApiType(api.getReturnType()));
-            }
-            mediaContent.put("schema", schema);
-            content.put(mediaType, mediaContent);
-            resp200.put("content", content);
-        }
-        responses.put("200", resp200);
-        op.put("responses", responses);
+        op.put("responses", buildOpenApi3Responses(api));
 
         return op;
     }
@@ -274,8 +259,9 @@ public class OpenApiExporter implements ApiExporter {
             op.put("operationId", api.getMethodName());
         if (!api.getConsumes().isEmpty())
             op.put("consumes", api.getConsumes());
-        if (!api.getProduces().isEmpty())
-            op.put("produces", api.getProduces());
+        List<String> producedMediaTypes = getProducedMediaTypes(api);
+        if (!producedMediaTypes.isEmpty())
+            op.put("produces", producedMediaTypes);
 
         // Parameters (Swagger 2.0 uses parameters for body too)
         List<Map<String, Object>> parameters = new ArrayList<>();
@@ -291,14 +277,13 @@ public class OpenApiExporter implements ApiExporter {
             }
 
             if ("body".equals(inVal)) {
-                Map<String, Object> schema = param.hasFields()
-                        ? buildSchemaFromFields(param.getFields())
-                        : Map.of("type", javaTypeToOpenApiType(param.getDataType()));
-                p.put("schema", schema);
+                p.put("schema", buildSchema(param.getDataType(), param.getFields()));
             } else {
                 p.put("type", javaTypeToOpenApiType(param.getDataType()));
                 if (param.getDefaultValue() != null)
                     p.put("default", param.getDefaultValue());
+                if (param.getExample() != null)
+                    p.put("x-example", param.getExample());
             }
 
             parameters.add(p);
@@ -307,11 +292,7 @@ public class OpenApiExporter implements ApiExporter {
             op.put("parameters", parameters);
 
         // Responses
-        Map<String, Object> responses = new LinkedHashMap<>();
-        Map<String, Object> resp200 = new LinkedHashMap<>();
-        resp200.put("description", "Successful operation");
-        responses.put("200", resp200);
-        op.put("responses", responses);
+        op.put("responses", buildSwagger2Responses(api));
 
         return op;
     }
@@ -322,6 +303,132 @@ public class OpenApiExporter implements ApiExporter {
         String frontendType = TypeConverter.toFrontendType(javaType);
         // Map any OpenApi specific mapping if needed, else return frontendType
         return frontendType;
+    }
+
+    private Map<String, Object> buildOpenApi3Responses(WebApiInfo api) {
+        Map<String, Object> responses = new LinkedHashMap<>();
+        if (api.getResponses().isEmpty()) {
+            responses.put("200", buildOpenApi3Response("Successful operation", api.getReturnType(),
+                    api.getProduces(), List.of(), api.getReturnTypeFields()));
+            return responses;
+        }
+
+        for (ApiResponseInfo response : api.getResponses()) {
+            String statusCode = valueOrDefault(response.getStatusCode(), "default");
+            List<String> mediaTypes = response.getMediaTypes().isEmpty()
+                    ? api.getProduces() : response.getMediaTypes();
+            responses.put(statusCode, buildOpenApi3Response(
+                    valueOrDefault(response.getDescription(), "Response " + statusCode),
+                    response.getDataType(), mediaTypes, response.getHeaders(), response.getFields()));
+        }
+        return responses;
+    }
+
+    private Map<String, Object> buildOpenApi3Response(String description, String dataType, List<String> mediaTypes,
+            List<ApiHeader> headers, List<FieldInfo> fields) {
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("description", description);
+
+        if (headers != null && !headers.isEmpty()) {
+            Map<String, Object> headerMap = new LinkedHashMap<>();
+            for (ApiHeader header : headers) {
+                Map<String, Object> hm = new LinkedHashMap<>();
+                if (header.getDescription() != null)
+                    hm.put("description", header.getDescription());
+                if (header.isRequired())
+                    hm.put("required", true);
+                hm.put("schema", Map.of("type", javaTypeToOpenApiType(header.getDataType())));
+                if (header.getExample() != null)
+                    hm.put("example", header.getExample());
+                headerMap.put(header.getName(), hm);
+            }
+            response.put("headers", headerMap);
+        }
+
+        if (hasResponseBody(dataType, fields)) {
+            Map<String, Object> content = new LinkedHashMap<>();
+            List<String> resolvedMediaTypes = mediaTypes == null || mediaTypes.isEmpty()
+                    ? List.of("application/json") : mediaTypes;
+            Map<String, Object> schema = buildSchema(dataType, fields);
+            for (String mediaType : resolvedMediaTypes) {
+                content.put(mediaType, Map.of("schema", schema));
+            }
+            response.put("content", content);
+        }
+        return response;
+    }
+
+    private Map<String, Object> buildSwagger2Responses(WebApiInfo api) {
+        Map<String, Object> responses = new LinkedHashMap<>();
+        if (api.getResponses().isEmpty()) {
+            responses.put("200", buildSwagger2Response("Successful operation", api.getReturnType(),
+                    List.of(), api.getReturnTypeFields()));
+            return responses;
+        }
+
+        for (ApiResponseInfo response : api.getResponses()) {
+            String statusCode = valueOrDefault(response.getStatusCode(), "default");
+            responses.put(statusCode, buildSwagger2Response(
+                    valueOrDefault(response.getDescription(), "Response " + statusCode),
+                    response.getDataType(), response.getHeaders(), response.getFields()));
+        }
+        return responses;
+    }
+
+    private Map<String, Object> buildSwagger2Response(String description, String dataType,
+            List<ApiHeader> headers, List<FieldInfo> fields) {
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("description", description);
+        if (hasResponseBody(dataType, fields))
+            response.put("schema", buildSchema(dataType, fields));
+
+        if (headers != null && !headers.isEmpty()) {
+            Map<String, Object> headerMap = new LinkedHashMap<>();
+            for (ApiHeader header : headers) {
+                Map<String, Object> hm = new LinkedHashMap<>();
+                hm.put("type", javaTypeToOpenApiType(header.getDataType()));
+                if (header.getDescription() != null)
+                    hm.put("description", header.getDescription());
+                if (header.isRequired())
+                    hm.put("x-required", true);
+                if (header.getExample() != null)
+                    hm.put("x-example", header.getExample());
+                headerMap.put(header.getName(), hm);
+            }
+            response.put("headers", headerMap);
+        }
+        return response;
+    }
+
+    private boolean hasResponseBody(String dataType, List<FieldInfo> fields) {
+        return fields != null && !fields.isEmpty()
+                || dataType != null && !dataType.isBlank() && !"void".equalsIgnoreCase(dataType);
+    }
+
+    private Map<String, Object> buildSchema(String dataType, List<FieldInfo> fields) {
+        Map<String, Object> fieldSchema = fields != null && !fields.isEmpty()
+                ? buildSchemaFromFields(fields) : null;
+        if ("array".equals(javaTypeToOpenApiType(dataType))) {
+            Map<String, Object> schema = new LinkedHashMap<>();
+            schema.put("type", "array");
+            schema.put("items", fieldSchema != null ? fieldSchema : Map.of("type", "object"));
+            return schema;
+        }
+        if (fieldSchema != null)
+            return fieldSchema;
+        return new LinkedHashMap<>(Map.of("type", javaTypeToOpenApiType(dataType)));
+    }
+
+    private String valueOrDefault(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private List<String> getProducedMediaTypes(WebApiInfo api) {
+        LinkedHashSet<String> mediaTypes = new LinkedHashSet<>(api.getProduces());
+        for (ApiResponseInfo response : api.getResponses()) {
+            mediaTypes.addAll(response.getMediaTypes());
+        }
+        return new ArrayList<>(mediaTypes);
     }
 
     /**

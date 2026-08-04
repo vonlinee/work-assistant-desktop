@@ -44,11 +44,11 @@ $api.summary
 
 #end
 #if(!$api.consumes.isEmpty())
-**Consumes:** $tools.join($api.consumes)
+**$msg.requestMediaTypes():** $tools.join($api.consumes)
 
 #end
 #if(!$api.produces.isEmpty())
-**Produces:** $tools.join($api.produces)
+**$msg.responseMediaTypes():** $tools.join($api.produces)
 
 #end
 #if(!$api.params.isEmpty())
@@ -66,10 +66,38 @@ $tools.writeFieldTable($p.fields, $p.frontendDataType, 0, $msg)
 #end
 #end
 #end
-#if($api.returnTypeFields && !$api.returnTypeFields.isEmpty())
+#if($api.responses.isEmpty() && $api.returnTypeFields && !$api.returnTypeFields.isEmpty())
 **$msg.responseFields():**
 
 $tools.writeFieldTable($api.returnTypeFields, $api.frontendReturnType, 0, $msg)
+#end
+#if(!$api.responses.isEmpty())
+**$msg.responses():**
+
+#foreach($response in $api.responses)
+**$msg.headerStatusCode():** `$response.statusCode`#if($response.description) - $response.description#end
+
+#if(!$response.mediaTypes.isEmpty())
+**$msg.responseMediaTypes():** $tools.join($response.mediaTypes)
+
+#elseif(!$api.produces.isEmpty())
+**$msg.responseMediaTypes():** $tools.join($api.produces)
+
+#end
+#if(!$response.headers.isEmpty())
+**$msg.responseHeaders():**
+
+| $msg.headerName() | $msg.headerType() | $msg.headerRequired() | $msg.headerExample() | $msg.headerDescription() |
+|------|------|----------|---------|-------------|
+#foreach($header in $response.headers)
+| $header.name | `$header.dataType` | #if($header.required)$msg.yes()#end | #if($header.example)$header.example#end | #if($header.description)$header.description#end |
+#end
+
+#end
+#if(!$response.fields.isEmpty())
+$tools.writeFieldTable($response.fields, $response.dataType, 0, $msg)
+#end
+#end
 #end
 #if(!$api.params.isEmpty() || $api.path)
 **Sample Request:**

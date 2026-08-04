@@ -63,6 +63,22 @@ public final class ExportMessages {
         return get("export.label.responseFields");
     }
 
+    public String responses() {
+        return get("export.label.responses");
+    }
+
+    public String requestMediaTypes() {
+        return get("export.label.requestMediaTypes");
+    }
+
+    public String responseMediaTypes() {
+        return get("export.label.responseMediaTypes");
+    }
+
+    public String responseHeaders() {
+        return get("export.label.responseHeaders");
+    }
+
     public String deprecated() {
         return get("export.label.deprecated");
     }
@@ -128,6 +144,18 @@ public final class ExportMessages {
         return get("export.header.summary");
     }
 
+    public String headerRowType() {
+        return get("export.header.rowType");
+    }
+
+    public String headerStatusCode() {
+        return get("export.header.statusCode");
+    }
+
+    public String headerMediaType() {
+        return get("export.header.mediaType");
+    }
+
     public String headerReturnType() {
         return get("export.header.returnType");
     }
@@ -146,5 +174,29 @@ public final class ExportMessages {
 
     public String no() {
         return get("export.value.no");
+    }
+
+    public String rowEndpoint() {
+        return get("export.row.endpoint");
+    }
+
+    public String rowRequestParameter() {
+        return get("export.row.requestParameter");
+    }
+
+    public String rowRequestField() {
+        return get("export.row.requestField");
+    }
+
+    public String rowResponse() {
+        return get("export.row.response");
+    }
+
+    public String rowResponseHeader() {
+        return get("export.row.responseHeader");
+    }
+
+    public String rowResponseField() {
+        return get("export.row.responseField");
     }
 }

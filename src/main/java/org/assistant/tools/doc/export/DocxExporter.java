@@ -228,6 +228,8 @@ public class DocxExporter implements ApiExporter {
             retRun.setText(msg.returnType() + ": " + api.getFrontendReturnType());
             retRun.setItalic(true);
         }
+        writeMediaTypes(document, msg.requestMediaTypes(), api.getConsumes());
+        writeMediaTypes(document, msg.responseMediaTypes(), api.getProduces());
 
         // Parameters
         List<ApiParam> params = api.getParams();
@@ -239,8 +241,10 @@ public class DocxExporter implements ApiExporter {
             }
         }
 
-        // Return type fields
-        if (api.getReturnTypeFields() != null && !api.getReturnTypeFields().isEmpty()) {
+        // Responses and return type fields
+        if (!api.getResponses().isEmpty()) {
+            writeResponses(document, api);
+        } else if (api.getReturnTypeFields() != null && !api.getReturnTypeFields().isEmpty()) {
             if (fieldLayout == FieldLayout.INLINE) {
                 writeReturnFieldsInline(document, api);
             } else {
@@ -306,9 +310,19 @@ public class DocxExporter implements ApiExporter {
             }
         }
 
-        if (api.getReturnTypeFields() != null && !api.getReturnTypeFields().isEmpty()) {
-            String mockResp = MockDataGenerator.generateMockResponse(api.getReturnTypeFields(),
-                    api.getFrontendReturnType());
+        List<FieldInfo> mockResponseFields = api.getReturnTypeFields();
+        String mockResponseType = api.getFrontendReturnType();
+        if ((mockResponseFields == null || mockResponseFields.isEmpty()) && !api.getResponses().isEmpty()) {
+            ApiResponseInfo response = api.getResponses().stream()
+                    .filter(item -> item.getFields() != null && !item.getFields().isEmpty())
+                    .findFirst().orElse(null);
+            if (response != null) {
+                mockResponseFields = response.getFields();
+                mockResponseType = TypeConverter.toFrontendType(response.getDataType());
+            }
+        }
+        if (mockResponseFields != null && !mockResponseFields.isEmpty()) {
+            String mockResp = MockDataGenerator.generateMockResponse(mockResponseFields, mockResponseType);
             if (!"{}".equals(mockResp)) {
                 XWPFParagraph respTitle = document.createParagraph();
                 XWPFRun respRun = respTitle.createRun();
@@ -331,6 +345,84 @@ public class DocxExporter implements ApiExporter {
         }
 
         document.createParagraph(); // Spacer
+    }
+
+    private void writeMediaTypes(XWPFDocument document, String label, List<String> mediaTypes) {
+        if (mediaTypes == null || mediaTypes.isEmpty())
+            return;
+        XWPFParagraph paragraph = document.createParagraph();
+        XWPFRun run = paragraph.createRun();
+        run.setText(label + ": " + String.join(", ", mediaTypes));
+        run.setItalic(true);
+    }
+
+    private void writeResponses(XWPFDocument document, WebApiInfo api) {
+        XWPFParagraph title = document.createParagraph();
+        XWPFRun titleRun = title.createRun();
+        titleRun.setText(msg.responses() + ":");
+        titleRun.setBold(true);
+
+        for (ApiResponseInfo response : api.getResponses()) {
+            XWPFParagraph responseTitle = document.createParagraph();
+            XWPFRun responseRun = responseTitle.createRun();
+            responseRun.setText(msg.headerStatusCode() + ": " + value(response.getStatusCode())
+                    + (response.getDescription() == null ? "" : " - " + response.getDescription()));
+            responseRun.setBold(true);
+
+            List<String> mediaTypes = response.getMediaTypes().isEmpty()
+                    ? api.getProduces() : response.getMediaTypes();
+            writeMediaTypes(document, msg.responseMediaTypes(), mediaTypes);
+            if (response.getDataType() != null && !response.getDataType().isBlank()) {
+                XWPFParagraph type = document.createParagraph();
+                type.createRun().setText(msg.returnType() + ": "
+                        + TypeConverter.toFrontendType(response.getDataType()));
+            }
+            writeResponseHeaders(document, response.getHeaders());
+
+            if (response.getFields() != null && !response.getFields().isEmpty()) {
+                String typeName = TypeConverter.toFrontendType(response.getDataType());
+                if (fieldLayout == FieldLayout.INLINE) {
+                    XWPFParagraph fieldsTitle = document.createParagraph();
+                    XWPFRun fieldsRun = fieldsTitle.createRun();
+                    fieldsRun.setText(msg.responseFields() + " (" + typeName + "):");
+                    fieldsRun.setBold(true);
+                    List<String[]> rows = new ArrayList<>();
+                    collectFieldRows(rows, response.getFields(), 0);
+                    writeTableFromRows(document,
+                            new String[] { msg.headerField(), msg.headerLocation(), msg.headerType(),
+                                    msg.headerRequired(), msg.headerExample(), msg.headerDefault(),
+                                    msg.headerDescription() },
+                            rows, 9);
+                } else {
+                    writeFieldTableSeparate(document, response.getFields(),
+                            msg.responseFields() + " " + value(response.getStatusCode()) + " " + typeName);
+                }
+            }
+        }
+    }
+
+    private void writeResponseHeaders(XWPFDocument document, List<ApiHeader> headers) {
+        if (headers == null || headers.isEmpty())
+            return;
+        XWPFParagraph title = document.createParagraph();
+        XWPFRun titleRun = title.createRun();
+        titleRun.setText(msg.responseHeaders() + ":");
+        titleRun.setBold(true);
+
+        List<String[]> rows = new ArrayList<>();
+        for (ApiHeader header : headers) {
+            rows.add(new String[] { value(header.getName()), TypeConverter.toFrontendType(header.getDataType()),
+                    header.isRequired() ? msg.yes() : msg.no(), value(header.getExample()),
+                    value(header.getDescription()) });
+        }
+        writeTableFromRows(document,
+                new String[] { msg.headerName(), msg.headerType(), msg.headerRequired(),
+                        msg.headerExample(), msg.headerDescription() },
+                rows, 9);
+    }
+
+    private String value(String value) {
+        return value != null ? value : "";
     }
 
     // ==================== INLINE layout ====================

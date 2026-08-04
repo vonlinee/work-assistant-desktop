@@ -161,6 +161,8 @@ public class HtmlExporter implements ApiExporter {
             .params tr:hover { background: #fafbfc; }
             .fields-section { padding: 15px; border-top: 1px solid #eee;}
             .fields-section h4 { font-size: 1em; color: #24292e; margin-bottom: 12px; }
+            .response-block { padding: 12px 0; border-top: 1px solid #eee; }
+            .response-block:first-of-type { border-top: none; }
             .field-type { font-size: 0.85em; color: #586069; margin: 8px 0 4px 0; }
             .fields { width: 100%; border-collapse: collapse; margin: 5px 0 10px 15px; border: 1px solid #e1e4e8; border-radius: 4px; overflow: hidden;}
             .fields th { background: #f6f8fa; text-align: left; padding: 8px 12px; font-size: 0.8em; color: #586069; border-bottom: 1px solid #e1e4e8;}

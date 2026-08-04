@@ -37,8 +37,11 @@ public class ExcelExporter implements ApiExporter {
         headers.add(List.of(msg.headerMethod()));
         headers.add(List.of(msg.headerPath()));
         headers.add(List.of(msg.headerSummary()));
+        headers.add(List.of(msg.headerRowType()));
         headers.add(List.of(msg.headerField()));
         headers.add(List.of(msg.headerLocation()));
+        headers.add(List.of(msg.headerStatusCode()));
+        headers.add(List.of(msg.headerMediaType()));
         headers.add(List.of(msg.headerType()));
         headers.add(List.of(msg.headerRequired()));
         headers.add(List.of(msg.headerExample()));
@@ -66,8 +69,11 @@ public class ExcelExporter implements ApiExporter {
                     headerRow.add(api.getMethod());
                     headerRow.add(api.getPath());
                     headerRow.add(api.getSummary() != null ? api.getSummary() : "");
-                    headerRow.add(""); // Param/Field
+                    headerRow.add(msg.rowEndpoint());
+                    headerRow.add(""); // Field
                     headerRow.add(""); // Location
+                    headerRow.add(""); // Status
+                    headerRow.add(formatEndpointMediaTypes(api));
                     headerRow.add(api.getFrontendReturnType() != null && !"object".equals(api.getFrontendReturnType())
                             && !"void".equalsIgnoreCase(api.getReturnType()) ? api.getFrontendReturnType() : "");
                     headerRow.add(api.isDeprecated() ? msg.deprecated() : "");
@@ -82,29 +88,15 @@ public class ExcelExporter implements ApiExporter {
 
                         // Nested field rows for complex types
                         if (param.hasFields()) {
-                            addFieldRows(rows, param.getFields(), 1);
+                            addFieldRows(rows, param.getFields(), 1, msg.rowRequestField(),
+                                    param.getIn() != null ? param.getIn().name().toLowerCase() : "", "", "");
                         }
                     }
 
-                    // Return type fields
-                    if (api.getReturnTypeFields() != null && !api.getReturnTypeFields().isEmpty()) {
-                        List<Object> retRow = new ArrayList<>();
-                        retRow.add("");
-                        retRow.add("");
-                        retRow.add("");
-                        retRow.add("▸ " + msg.responseFields());
-                        retRow.add("");
-                        retRow.add("");
-                        retRow.add("");
-                        retRow.add("");
-                        retRow.add("");
-                        retRow.add("");
-                        rows.add(retRow);
-                        addFieldRows(rows, api.getReturnTypeFields(), 1);
-                    }
+                    addResponseRows(rows, api);
 
                     // Blank separator row between endpoints
-                    rows.add(List.of("", "", "", "", "", "", "", "", "", ""));
+                    rows.add(List.of("", "", "", "", "", "", "", "", "", "", "", "", ""));
                 }
 
                 var sheet = EasyExcel.writerSheet(sheetNo, group.getName()).build();
@@ -121,8 +113,11 @@ public class ExcelExporter implements ApiExporter {
         row.add(""); // Method (blank — belongs to header row)
         row.add(""); // Path
         row.add(""); // Summary
+        row.add(msg.rowRequestParameter());
         row.add("  " + param.getName());
         row.add(param.getIn() != null ? param.getIn().name().toLowerCase() : "");
+        row.add(""); // Status
+        row.add(""); // Media type
         row.add(param.getFrontendDataType());
         row.add(param.isRequired() ? "✓" : "");
         row.add(param.getExample() != null ? param.getExample() : "");
@@ -131,15 +126,19 @@ public class ExcelExporter implements ApiExporter {
         return row;
     }
 
-    private void addFieldRows(List<List<Object>> rows, List<FieldInfo> fields, int depth) {
+    private void addFieldRows(List<List<Object>> rows, List<FieldInfo> fields, int depth,
+            String rowType, String location, String statusCode, String mediaTypes) {
         String indent = "    ".repeat(depth);
         for (FieldInfo field : fields) {
             List<Object> row = new ArrayList<>();
             row.add(""); // Method
             row.add(""); // Path
             row.add(""); // Summary
+            row.add(rowType);
             row.add(indent + "▪ " + field.getName());
-            row.add(""); // Location (fields don't have a location)
+            row.add(location);
+            row.add(statusCode);
+            row.add(mediaTypes);
             row.add(field.getFrontendType());
             row.add(field.isRequired() ? "✓" : "");
             row.add(field.getExample() != null ? field.getExample() : "");
@@ -149,8 +148,50 @@ public class ExcelExporter implements ApiExporter {
 
             // Recursive children
             if (field.hasChildren()) {
-                addFieldRows(rows, field.getChildren(), depth + 1);
+                addFieldRows(rows, field.getChildren(), depth + 1, rowType, location, statusCode, mediaTypes);
             }
         }
+    }
+
+    private void addResponseRows(List<List<Object>> rows, WebApiInfo api) {
+        if (api.getResponses().isEmpty()) {
+            addResponseRow(rows, "200", "Successful operation", api.getReturnType(), api.getProduces(),
+                    List.of(), api.getReturnTypeFields());
+            return;
+        }
+        for (ApiResponseInfo response : api.getResponses()) {
+            List<String> mediaTypes = response.getMediaTypes().isEmpty()
+                    ? api.getProduces() : response.getMediaTypes();
+            addResponseRow(rows, response.getStatusCode(), response.getDescription(), response.getDataType(),
+                    mediaTypes, response.getHeaders(), response.getFields());
+        }
+    }
+
+    private void addResponseRow(List<List<Object>> rows, String statusCode, String description, String dataType,
+            List<String> mediaTypes, List<ApiHeader> headers, List<FieldInfo> fields) {
+        String mediaText = String.join(", ", mediaTypes);
+        rows.add(List.of("", "", "", msg.rowResponse(), "", "", value(statusCode), mediaText,
+                TypeConverter.toFrontendType(dataType), "", "", "", value(description)));
+        for (ApiHeader header : headers) {
+            rows.add(List.of("", "", "", msg.rowResponseHeader(), value(header.getName()), "header",
+                    value(statusCode), mediaText, TypeConverter.toFrontendType(header.getDataType()),
+                    header.isRequired() ? "✓" : "", value(header.getExample()), "", value(header.getDescription())));
+        }
+        if (fields != null && !fields.isEmpty()) {
+            addFieldRows(rows, fields, 1, msg.rowResponseField(), "body", value(statusCode), mediaText);
+        }
+    }
+
+    private String formatEndpointMediaTypes(WebApiInfo api) {
+        List<String> parts = new ArrayList<>();
+        if (!api.getConsumes().isEmpty())
+            parts.add(msg.requestMediaTypes() + ": " + String.join(", ", api.getConsumes()));
+        if (!api.getProduces().isEmpty())
+            parts.add(msg.responseMediaTypes() + ": " + String.join(", ", api.getProduces()));
+        return String.join("; ", parts);
+    }
+
+    private String value(String value) {
+        return value != null ? value : "";
     }
 }

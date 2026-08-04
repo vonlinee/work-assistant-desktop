@@ -1,9 +1,6 @@
 package org.assistant.tools.doc.export;
 
-import org.assistant.tools.doc.ApiGroup;
-import org.assistant.tools.doc.ApiParam;
-import org.assistant.tools.doc.ApiProject;
-import org.assistant.tools.doc.WebApiInfo;
+import org.assistant.tools.doc.*;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
 
@@ -88,10 +85,69 @@ public class YamlExporter implements ApiExporter {
                     pm.put("defaultValue", p.getDefaultValue());
                 if (p.getDescription() != null && !p.getDescription().isEmpty())
                     pm.put("description", p.getDescription());
+                if (p.getExample() != null)
+                    pm.put("example", p.getExample());
+                if (p.hasFields())
+                    pm.put("fields", fieldsToList(p.getFields()));
                 params.add(pm);
             }
             map.put("params", params);
         }
+        if (api.getReturnTypeFields() != null && !api.getReturnTypeFields().isEmpty()) {
+            map.put("returnTypeFields", fieldsToList(api.getReturnTypeFields()));
+        }
+        if (!api.getResponses().isEmpty()) {
+            List<Map<String, Object>> responses = new ArrayList<>();
+            for (ApiResponseInfo response : api.getResponses()) {
+                Map<String, Object> rm = new LinkedHashMap<>();
+                rm.put("statusCode", response.getStatusCode());
+                rm.put("description", response.getDescription());
+                rm.put("dataType", response.getDataType());
+                if (!response.getMediaTypes().isEmpty())
+                    rm.put("mediaTypes", response.getMediaTypes());
+                if (!response.getHeaders().isEmpty()) {
+                    List<Map<String, Object>> headers = new ArrayList<>();
+                    for (ApiHeader header : response.getHeaders()) {
+                        Map<String, Object> hm = new LinkedHashMap<>();
+                        hm.put("name", header.getName());
+                        hm.put("dataType", header.getDataType());
+                        hm.put("required", header.isRequired());
+                        if (header.getDescription() != null)
+                            hm.put("description", header.getDescription());
+                        if (header.getExample() != null)
+                            hm.put("example", header.getExample());
+                        headers.add(hm);
+                    }
+                    rm.put("headers", headers);
+                }
+                if (!response.getFields().isEmpty())
+                    rm.put("fields", fieldsToList(response.getFields()));
+                responses.add(rm);
+            }
+            map.put("responses", responses);
+        }
         return map;
+    }
+
+    private List<Map<String, Object>> fieldsToList(List<FieldInfo> fields) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (FieldInfo field : fields) {
+            Map<String, Object> fm = new LinkedHashMap<>();
+            fm.put("name", field.getName());
+            fm.put("type", field.getType());
+            fm.put("required", field.isRequired());
+            if (field.getDescription() != null)
+                fm.put("description", field.getDescription());
+            if (field.getComment() != null)
+                fm.put("comment", field.getComment());
+            if (field.getExample() != null)
+                fm.put("example", field.getExample());
+            if (field.getDefaultValue() != null)
+                fm.put("defaultValue", field.getDefaultValue());
+            if (field.hasChildren())
+                fm.put("children", fieldsToList(field.getChildren()));
+            result.add(fm);
+        }
+        return result;
     }
 }

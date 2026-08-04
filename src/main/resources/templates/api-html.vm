@@ -66,6 +66,12 @@ $css
 #if($api.returnType)
         <p class="return">$msg.returnType(): <code>$tools.esc($api.frontendReturnType)</code></p>
 #end
+#if(!$api.consumes.isEmpty())
+        <p class="return">$msg.requestMediaTypes(): <code>$tools.esc($tools.join($api.consumes))</code></p>
+#end
+#if(!$api.produces.isEmpty())
+        <p class="return">$msg.responseMediaTypes(): <code>$tools.esc($tools.join($api.produces))</code></p>
+#end
 #if(!$api.params.isEmpty())
         <table class="params">
           <tr><th>$msg.headerName()</th><th>$msg.headerIn()</th><th>$msg.headerType()</th><th>$msg.headerRequired()</th><th>$msg.headerExample()</th><th>$msg.headerDefault()</th><th>$msg.headerDescription()</th></tr>
@@ -87,10 +93,43 @@ $css
 #end
         </table>
 #end
-#if($api.returnTypeFields && !$api.returnTypeFields.isEmpty())
+#if($api.responses.isEmpty() && $api.returnTypeFields && !$api.returnTypeFields.isEmpty())
         <div class="fields-section">
           <h4>$msg.responseFields()</h4>
           $tools.writeFieldTable($api.returnTypeFields, $api.frontendReturnType, 0, $msg)
+        </div>
+#end
+#if(!$api.responses.isEmpty())
+        <div class="fields-section">
+          <h4>$msg.responses()</h4>
+#foreach($response in $api.responses)
+          <div class="response-block">
+            <h4><code>$tools.esc($response.statusCode)</code>#if($response.description) - $tools.esc($response.description)#end</h4>
+#if(!$response.mediaTypes.isEmpty())
+            <p>$msg.responseMediaTypes(): <code>$tools.esc($tools.join($response.mediaTypes))</code></p>
+#elseif(!$api.produces.isEmpty())
+            <p>$msg.responseMediaTypes(): <code>$tools.esc($tools.join($api.produces))</code></p>
+#end
+#if(!$response.headers.isEmpty())
+            <h4>$msg.responseHeaders()</h4>
+            <table class="params">
+              <tr><th>$msg.headerName()</th><th>$msg.headerType()</th><th>$msg.headerRequired()</th><th>$msg.headerExample()</th><th>$msg.headerDescription()</th></tr>
+#foreach($header in $response.headers)
+              <tr>
+                <td>$tools.esc($header.name)</td>
+                <td><code>$tools.esc($header.dataType)</code></td>
+                <td>#if($header.required)$msg.yes()#end</td>
+                <td>#if($header.example)$tools.esc($header.example)#end</td>
+                <td>#if($header.description)$tools.esc($header.description)#end</td>
+              </tr>
+#end
+            </table>
+#end
+#if(!$response.fields.isEmpty())
+            $tools.writeFieldTable($response.fields, $response.dataType, 0, $msg)
+#end
+          </div>
+#end
         </div>
 #end
 #if(!$api.params.isEmpty() || $api.path)
