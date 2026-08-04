@@ -3,6 +3,7 @@ package org.assistant.tools.doc;
 import org.assistant.tools.doc.export.ApiExporter;
 import org.assistant.tools.doc.export.ApiExporterRegistry;
 import org.assistant.tools.doc.parser.ApiDocScanPlan;
+import org.assistant.tools.doc.parser.ProjectInfo;
 import org.assistant.tools.doc.parser.WebApiScanner;
 import org.assistant.ui.controls.Button;
 import org.assistant.ui.controls.ComboBox;
@@ -62,6 +63,13 @@ public class ApiDocToolPane extends BorderPane {
     private final JComboBox<String> methodFilterCombo;
     private final JTextField summaryFilterField;
     private final JComboBox<String> selectedFilterCombo;
+    private final JLabel projectNameValue = new JLabel("-");
+    private final JLabel projectVersionValue = new JLabel("-");
+    private final JLabel buildToolValue = new JLabel("-");
+    private final JLabel contextPathValue = new JLabel("/");
+    private final JLabel accessUrlValue = new JLabel("-");
+    private final JLabel apiCountValue = new JLabel("0");
+    private final JLabel configurationValue = new JLabel("-");
     private final ApiDocWorkspaceStore workspaceStore;
     private ApiProject currentProject;
 
@@ -195,7 +203,12 @@ public class ApiDocToolPane extends BorderPane {
         ScrollPane scrollPane = new ScrollPane();
         scrollPane.setViewportView(apiTable);
         JPanel tablePanel = new JPanel(new BorderLayout(0, 6));
-        tablePanel.add(createFilterPanel(), BorderLayout.NORTH);
+        JPanel tableHeader = new JPanel();
+        tableHeader.setLayout(new BoxLayout(tableHeader, BoxLayout.Y_AXIS));
+        tableHeader.add(createProjectOverviewPanel());
+        tableHeader.add(Box.createVerticalStrut(6));
+        tableHeader.add(createFilterPanel());
+        tablePanel.add(tableHeader, BorderLayout.NORTH);
         tablePanel.add(scrollPane, BorderLayout.CENTER);
         setCenter(tablePanel);
 
@@ -330,6 +343,7 @@ public class ApiDocToolPane extends BorderPane {
                     currentProject = get();
                     rememberProjectPath(projectPath);
                     int apiCount = populateApiTable(currentProject);
+                    updateProjectOverview(plan.getProjectInfo(), currentProject, apiCount);
                     JOptionPane.showMessageDialog(ApiDocToolPane.this,
                             "Parsed " + apiCount + " API endpoints from "
                                     + currentProject.getGroups().size() + " controllers.",
@@ -396,6 +410,64 @@ public class ApiDocToolPane extends BorderPane {
             panel.add(fields[index], fieldConstraints);
         }
         return panel;
+    }
+
+    private JPanel createProjectOverviewPanel() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        Color separatorColor = UIManager.getColor("Separator.foreground");
+        if (separatorColor == null) {
+            separatorColor = Color.LIGHT_GRAY;
+        }
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, separatorColor),
+                BorderFactory.createEmptyBorder(8, 4, 8, 4)));
+        addOverviewItem(panel, 0, 0, "Project", projectNameValue, 0.20);
+        addOverviewItem(panel, 1, 0, "Version", projectVersionValue, 0.12);
+        addOverviewItem(panel, 2, 0, "Build", buildToolValue, 0.12);
+        addOverviewItem(panel, 3, 0, "Context Path", contextPathValue, 0.18);
+        addOverviewItem(panel, 4, 0, "APIs", apiCountValue, 0.08);
+        addOverviewItem(panel, 0, 1, "Access URL", accessUrlValue, 0.45);
+        addOverviewItem(panel, 2, 1, "Configuration", configurationValue, 0.55);
+        return panel;
+    }
+
+    private void addOverviewItem(JPanel panel, int gridX, int gridY, String label, JLabel value, double weight) {
+        JPanel item = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JLabel name = new JLabel(label + ":");
+        name.setForeground(UIManager.getColor("Label.disabledForeground"));
+        value.setFont(value.getFont().deriveFont(Font.BOLD));
+        item.add(name);
+        item.add(value);
+
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.gridx = gridX;
+        constraints.gridy = gridY;
+        constraints.gridwidth = gridY == 1 ? 2 : 1;
+        constraints.weightx = weight;
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        constraints.anchor = GridBagConstraints.WEST;
+        panel.add(item, constraints);
+    }
+
+    private void updateProjectOverview(ProjectInfo info, ApiProject project, int apiCount) {
+        projectNameValue.setText(displayValue(project.getProjectName()));
+        projectVersionValue.setText(displayValue(project.getVersion()));
+        buildToolValue.setText(info.getBuildTool().name());
+        contextPathValue.setText(info.getContextPath() == null || info.getContextPath().isBlank()
+                ? "/" : info.getContextPath());
+        accessUrlValue.setText(info.getAccessUrl());
+        apiCountValue.setText(String.valueOf(apiCount));
+        if (info.getConfigurationFile() == null) {
+            configurationValue.setText("-");
+            configurationValue.setToolTipText(null);
+        } else {
+            configurationValue.setText(info.getConfigurationFile().getFileName().toString());
+            configurationValue.setToolTipText(info.getConfigurationFile().toAbsolutePath().normalize().toString());
+        }
+    }
+
+    private String displayValue(String value) {
+        return value == null || value.isBlank() ? "-" : value;
     }
 
     private void installFilterListeners() {

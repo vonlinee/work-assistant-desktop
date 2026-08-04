@@ -20,6 +20,9 @@ public class ProjectInfo {
     private Path projectRoot;
     private List<Path> sourceRoots = new ArrayList<>();
     private String contextPath;
+    private String serverPort = "8080";
+    private String serverAddress = "localhost";
+    private Path configurationFile;
 
     public String getProjectName() {
         return projectName;
@@ -75,6 +78,44 @@ public class ProjectInfo {
 
     public void setContextPath(String contextPath) {
         this.contextPath = contextPath;
+    }
+
+    public String getServerPort() {
+        return serverPort;
+    }
+
+    public void setServerPort(String serverPort) {
+        if (serverPort != null && !serverPort.isBlank()) {
+            this.serverPort = serverPort.trim();
+        }
+    }
+
+    public String getServerAddress() {
+        return serverAddress;
+    }
+
+    public void setServerAddress(String serverAddress) {
+        if (serverAddress != null && !serverAddress.isBlank()) {
+            this.serverAddress = serverAddress.trim();
+        }
+    }
+
+    public Path getConfigurationFile() {
+        return configurationFile;
+    }
+
+    public void setConfigurationFile(Path configurationFile) {
+        this.configurationFile = configurationFile;
+    }
+
+    /**
+     * Returns the local HTTP base URL assembled from the detected server config.
+     */
+    public String getAccessUrl() {
+        String host = "0.0.0.0".equals(serverAddress) ? "localhost" : serverAddress;
+        String path = contextPath == null || contextPath.isBlank() || "/".equals(contextPath)
+                ? "" : (contextPath.startsWith("/") ? contextPath : "/" + contextPath);
+        return "http://" + host + ":" + serverPort + path;
     }
 
     public void addSourceRoot(Path sourceRoot) {

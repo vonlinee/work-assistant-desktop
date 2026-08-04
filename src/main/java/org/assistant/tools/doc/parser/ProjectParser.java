@@ -5,10 +5,16 @@ import org.dom4j.Element;
 import org.dom4j.io.SAXReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.yaml.snakeyaml.Yaml;
 
 import java.io.File;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,6 +53,10 @@ public class ProjectParser {
 
         // Detect source roots
         detectSourceRoots(projectDir, info);
+        detectApplicationConfiguration(projectDir, info);
+        if (info.getProjectName() == null || info.getProjectName().isBlank()) {
+            info.setProjectName(projectDir.toAbsolutePath().normalize().getFileName().toString());
+        }
 
         return info;
     }
@@ -128,5 +138,97 @@ public class ProjectParser {
                 }
             }
         }
+    }
+
+    private void detectApplicationConfiguration(Path projectDir, ProjectInfo info) {
+        Map<String, String> values = new LinkedHashMap<>();
+        findConfigurationFiles(projectDir).forEach(file -> {
+            Map<String, String> fileValues = readConfiguration(file);
+            if (!fileValues.isEmpty()) {
+                if (info.getConfigurationFile() == null) {
+                    info.setConfigurationFile(file);
+                }
+                fileValues.forEach(values::putIfAbsent);
+            }
+        });
+
+        info.setServerPort(values.get("server.port"));
+        info.setServerAddress(values.get("server.address"));
+        String contextPath = firstNonBlank(
+                values.get("server.servlet.context-path"),
+                values.get("server.context-path"),
+                values.get("spring.webflux.base-path"));
+        info.setContextPath(contextPath == null ? "" : contextPath);
+    }
+
+    private java.util.List<Path> findConfigurationFiles(Path projectDir) {
+        java.util.List<Path> roots = new java.util.ArrayList<>();
+        roots.add(projectDir);
+        File[] children = projectDir.toFile().listFiles(File::isDirectory);
+        if (children != null) {
+            for (File child : children) {
+                if (!child.getName().startsWith(".") && !"target".equals(child.getName())
+                        && !"build".equals(child.getName())) {
+                    roots.add(child.toPath());
+                }
+            }
+        }
+
+        java.util.List<Path> files = new java.util.ArrayList<>();
+        for (Path root : roots) {
+            Path resources = root.resolve("src/main/resources");
+            for (String name : new String[] { "application.properties", "application.yml", "application.yaml" }) {
+                Path candidate = resources.resolve(name);
+                if (Files.isRegularFile(candidate)) {
+                    files.add(candidate);
+                }
+            }
+        }
+        return files;
+    }
+
+    private Map<String, String> readConfiguration(Path file) {
+        try {
+            String name = file.getFileName().toString();
+            if (name.endsWith(".properties")) {
+                Properties properties = new Properties();
+                try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                    properties.load(reader);
+                }
+                Map<String, String> values = new LinkedHashMap<>();
+                properties.stringPropertyNames().forEach(key -> values.put(key, properties.getProperty(key)));
+                return values;
+            }
+
+            Object yaml = new Yaml().load(Files.readString(file, StandardCharsets.UTF_8));
+            Map<String, String> values = new LinkedHashMap<>();
+            if (yaml instanceof Map<?, ?> map) {
+                flattenYaml("", map, values);
+            }
+            return values;
+        } catch (Exception e) {
+            log.warn("Failed to parse application config {}: {}", file, e.getMessage());
+            return Map.of();
+        }
+    }
+
+    private void flattenYaml(String prefix, Map<?, ?> source, Map<String, String> target) {
+        for (Map.Entry<?, ?> entry : source.entrySet()) {
+            String key = prefix.isEmpty() ? String.valueOf(entry.getKey()) : prefix + "." + entry.getKey();
+            if (entry.getValue() instanceof Map<?, ?> nested) {
+                flattenYaml(key, nested, target);
+            } else if (entry.getValue() != null) {
+                target.put(key, String.valueOf(entry.getValue()));
+            }
+        }
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return null;
     }
 }
