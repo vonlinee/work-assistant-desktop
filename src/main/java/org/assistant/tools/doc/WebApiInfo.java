@@ -48,6 +48,9 @@ public class WebApiInfo {
 	/** All parameters */
 	private List<ApiParam> params = new ArrayList<>();
 
+	/** Documented HTTP responses, including headers and response schemas. */
+	private List<ApiResponseInfo> responses = new ArrayList<>();
+
 	public String getMethod() {
 		return method;
 	}
@@ -154,6 +157,18 @@ public class WebApiInfo {
 
 	public void addParam(ApiParam param) {
 		this.params.add(param);
+	}
+
+	public List<ApiResponseInfo> getResponses() {
+		return responses;
+	}
+
+	public void setResponses(List<ApiResponseInfo> responses) {
+		this.responses = responses == null ? new ArrayList<>() : responses;
+	}
+
+	public void addResponse(ApiResponseInfo response) {
+		this.responses.add(response);
 	}
 
 	public List<ApiParam> getParamsByLocation(ParamLocation location) {

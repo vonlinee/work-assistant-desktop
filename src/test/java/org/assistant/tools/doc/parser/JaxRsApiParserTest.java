@@ -207,6 +207,39 @@ class JaxRsApiParserTest {
         assertEquals("/data/{id}", groups.get(0).getApis().get(2).getPath());
     }
 
+    @Test
+    void parsesRequestHeaderMediaTypeAndSwaggerResponseHeader() {
+        String source = """
+                package com.example;
+                import javax.ws.rs.*;
+                import javax.ws.rs.core.MediaType;
+                import io.swagger.annotations.*;
+
+                @Path("/jobs")
+                @Produces(MediaType.APPLICATION_JSON)
+                class JobResource {
+                    @GET
+                    @ApiResponse(code = 200, message = "OK", response = JobDto.class,
+                        responseHeaders = @ResponseHeader(name = "X-Total", description = "Total jobs",
+                            response = Long.class))
+                    JobDto list(@HeaderParam("X-Token") @ApiParam(value = "Access token", required = true) String token) {
+                        return null;
+                    }
+                }
+                """;
+
+        WebApiInfo api = parser.parse(parse(source)).get(0).getApis().get(0);
+
+        assertEquals(List.of("application/json"), api.getProduces());
+        ApiParam header = api.getParamsByLocation(ParamLocation.HEADER).get(0);
+        assertEquals("X-Token", header.getName());
+        assertEquals("Access token", header.getDescription());
+        assertTrue(header.isRequired());
+        assertEquals("JobDto", api.getResponses().get(0).getDataType());
+        assertEquals("X-Total", api.getResponses().get(0).getHeaders().get(0).getName());
+        assertEquals("Long", api.getResponses().get(0).getHeaders().get(0).getDataType());
+    }
+
     private CompilationUnit parse(String source) {
         ParseResult<CompilationUnit> result = javaParser.parse(source);
         assertTrue(result.isSuccessful(), "Parse failed: " + result.getProblems());

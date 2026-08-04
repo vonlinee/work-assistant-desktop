@@ -5,6 +5,7 @@ import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.expr.AnnotationExpr;
+import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.MemberValuePair;
 import com.github.javaparser.ast.visitor.VoidVisitorAdapter;
 import com.github.javaparser.javadoc.Javadoc;
@@ -114,6 +115,14 @@ public class JaxRsApiParser implements FrameworkApiParser {
                 api.setReturnTypeFields(returnFields);
             }
         }
+        for (ApiResponseInfo response : api.getResponses()) {
+            List<FieldInfo> fields = typeResolver.resolve(response.getDataType());
+            if (!fields.isEmpty()) {
+                response.setFields(fields);
+            } else if (response.getDataType() != null && response.getDataType().equals(api.getReturnType())) {
+                response.setFields(api.getReturnTypeFields());
+            }
+        }
     }
 
     private ApiGroup parseClass(CompilationUnit cu, ClassOrInterfaceDeclaration clazz) {
@@ -200,6 +209,8 @@ public class JaxRsApiParser implements FrameworkApiParser {
             api.addParam(apiParam);
         }
 
+        ApiAnnotationMetadataParser.enrichMethod(method, api);
+
         api.setTags(List.of(controllerClass.substring(controllerClass.lastIndexOf('.') + 1)));
 
         return api;
@@ -256,6 +267,8 @@ public class JaxRsApiParser implements FrameworkApiParser {
             apiParam.setIn(ParamLocation.BODY);
         }
 
+        ApiAnnotationMetadataParser.enrichParameter(param, apiParam);
+
         return apiParam;
     }
 
@@ -300,9 +313,21 @@ public class JaxRsApiParser implements FrameworkApiParser {
                 var memberValue = ann.asSingleMemberAnnotationExpr().getMemberValue();
                 if (memberValue.isArrayInitializerExpr()) {
                     memberValue.asArrayInitializerExpr().getValues()
-                            .forEach(e -> types.add(extractStringValue(e)));
+                            .forEach(e -> types.add(ApiAnnotationMetadataParser.normalizeMediaType(extractStringValue(e))));
                 } else {
-                    types.add(extractStringValue(memberValue));
+                    types.add(ApiAnnotationMetadataParser.normalizeMediaType(extractStringValue(memberValue)));
+                }
+            } else if (ann.isNormalAnnotationExpr()) {
+                for (MemberValuePair pair : ann.asNormalAnnotationExpr().getPairs()) {
+                    if ("value".equals(pair.getNameAsString())) {
+                        Expression value = pair.getValue();
+                        if (value.isArrayInitializerExpr()) {
+                            value.asArrayInitializerExpr().getValues().forEach(item -> types.add(
+                                    ApiAnnotationMetadataParser.normalizeMediaType(extractStringValue(item))));
+                        } else {
+                            types.add(ApiAnnotationMetadataParser.normalizeMediaType(extractStringValue(value)));
+                        }
+                    }
                 }
             }
             return types;

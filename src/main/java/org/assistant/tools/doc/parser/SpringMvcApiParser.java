@@ -100,8 +100,14 @@ public class SpringMvcApiParser implements FrameworkApiParser {
                 group.setControllerClass(getFullyQualifiedName(cu, clazz));
                 group.setBasePath(getClassLevelPath(clazz));
 
+                WebApiInfo classMedia = new WebApiInfo();
+                clazz.getAnnotations().stream()
+                        .filter(annotation -> "RequestMapping".equals(annotation.getNameAsString()))
+                        .forEach(annotation -> extractConsumesProduces(annotation, classMedia));
+
                 for (MethodDeclaration method : clazz.getMethods()) {
-                    List<WebApiInfo> apis = parseMethod(method, group.getBasePath(), group.getControllerClass());
+                    List<WebApiInfo> apis = parseMethod(method, group.getBasePath(), group.getControllerClass(),
+                            classMedia.getConsumes(), classMedia.getProduces());
                     // Resolve parameter and return type fields
                     if (typeResolver != null) {
                         for (WebApiInfo api : apis) {
@@ -136,6 +142,14 @@ public class SpringMvcApiParser implements FrameworkApiParser {
                 api.setReturnTypeFields(returnFields);
             }
         }
+        for (ApiResponseInfo response : api.getResponses()) {
+            List<FieldInfo> fields = typeResolver.resolve(response.getDataType());
+            if (!fields.isEmpty()) {
+                response.setFields(fields);
+            } else if (response.getDataType() != null && response.getDataType().equals(api.getReturnType())) {
+                response.setFields(api.getReturnTypeFields());
+            }
+        }
     }
 
     private boolean isController(ClassOrInterfaceDeclaration clazz) {
@@ -156,7 +170,8 @@ public class SpringMvcApiParser implements FrameworkApiParser {
         return "";
     }
 
-    private List<WebApiInfo> parseMethod(MethodDeclaration method, String basePath, String controllerClass) {
+    private List<WebApiInfo> parseMethod(MethodDeclaration method, String basePath, String controllerClass,
+            List<String> classConsumes, List<String> classProduces) {
         List<WebApiInfo> results = new ArrayList<>();
 
         for (var ann : method.getAnnotations()) {
@@ -200,12 +215,20 @@ public class SpringMvcApiParser implements FrameworkApiParser {
 
             // Extract consumes/produces
             extractConsumesProduces(ann, api);
+            if (api.getConsumes().isEmpty()) {
+                api.setConsumes(classConsumes);
+            }
+            if (api.getProduces().isEmpty()) {
+                api.setProduces(classProduces);
+            }
 
             // Parse parameters
             for (Parameter param : method.getParameters()) {
                 ApiParam apiParam = parseParameter(param, paramDocs);
                 api.addParam(apiParam);
             }
+
+            ApiAnnotationMetadataParser.enrichMethod(method, api);
 
             api.setTags(List.of(controllerClass.substring(controllerClass.lastIndexOf('.') + 1)));
 
@@ -262,6 +285,8 @@ public class SpringMvcApiParser implements FrameworkApiParser {
             apiParam.setIn(ParamLocation.QUERY);
         }
 
+        ApiAnnotationMetadataParser.enrichParameter(param, apiParam);
+
         return apiParam;
     }
 
@@ -272,9 +297,11 @@ public class SpringMvcApiParser implements FrameworkApiParser {
         for (MemberValuePair pair : ann.asNormalAnnotationExpr().getPairs()) {
             String key = pair.getNameAsString();
             if ("consumes".equals(key)) {
-                api.setConsumes(extractStringListValue(pair.getValue()));
+                api.setConsumes(extractStringListValue(pair.getValue()).stream()
+                        .map(ApiAnnotationMetadataParser::normalizeMediaType).toList());
             } else if ("produces".equals(key)) {
-                api.setProduces(extractStringListValue(pair.getValue()));
+                api.setProduces(extractStringListValue(pair.getValue()).stream()
+                        .map(ApiAnnotationMetadataParser::normalizeMediaType).toList());
             }
         }
     }

@@ -3,6 +3,7 @@ package org.assistant.tools.doc.parser;
 import org.assistant.tools.doc.ApiDocScanConfig;
 import org.assistant.tools.doc.ApiProject;
 import org.junit.jupiter.api.RepeatedTest;
+import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +13,49 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class WebApiScannerTest {
+
+    @Test
+    void resolvesRequestAndDocumentedResponseFields() throws Exception {
+        Path projectRoot = Files.createTempDirectory("api-doc-fields");
+        Path sourceRoot = Files.createDirectories(projectRoot.resolve("src/main/java/com/example"));
+        Files.writeString(sourceRoot.resolve("UserDto.java"), """
+                package com.example;
+                class UserDto {
+                    /** User name. */
+                    String name;
+                    /** Account age. */
+                    Integer age;
+                }
+                """);
+        Files.writeString(sourceRoot.resolve("UserController.java"), """
+                package com.example;
+                import org.springframework.web.bind.annotation.*;
+                import io.swagger.v3.oas.annotations.media.*;
+                import io.swagger.v3.oas.annotations.responses.*;
+
+                @RestController
+                class UserController {
+                    @PostMapping(value = "/users", consumes = "application/json", produces = "application/json")
+                    @ApiResponse(responseCode = "201", description = "Created",
+                        content = @Content(schema = @Schema(implementation = UserDto.class)))
+                    UserDto create(@RequestBody UserDto request) { return null; }
+                }
+                """);
+
+        ProjectInfo projectInfo = new ProjectInfo();
+        projectInfo.setProjectName("field-test");
+        projectInfo.setProjectRoot(projectRoot);
+        projectInfo.setSourceRoots(List.of(projectRoot.resolve("src/main/java")));
+
+        WebApiScanner scanner = new WebApiScanner();
+        ApiProject project = scanner.scan(scanner.createScanPlan(projectInfo, new ApiDocScanConfig()), null);
+        var api = project.getGroups().get(0).getApis().get(0);
+
+        assertEquals(2, api.getParams().get(0).getFields().size());
+        assertEquals(2, api.getReturnTypeFields().size());
+        assertEquals(2, api.getResponses().get(0).getFields().size());
+        assertEquals("name", api.getResponses().get(0).getFields().get(0).getName());
+    }
 
     @RepeatedTest(10)
     void filtersFilesAndReportsParallelParseProgress() throws Exception {

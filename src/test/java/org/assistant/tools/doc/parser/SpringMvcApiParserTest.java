@@ -224,6 +224,77 @@ class SpringMvcApiParserTest {
         assertEquals("PUT", groups.get(0).getApis().get(0).getMethod());
     }
 
+    @Test
+    void parsesDocumentedHeadersMediaTypesAndResponses() {
+        String source = """
+                package com.example;
+                import org.springframework.http.MediaType;
+                import org.springframework.web.bind.annotation.*;
+                import io.swagger.v3.oas.annotations.*;
+                import io.swagger.v3.oas.annotations.headers.Header;
+                import io.swagger.v3.oas.annotations.media.*;
+                import io.swagger.v3.oas.annotations.responses.*;
+
+                @RestController
+                @RequestMapping(value = "/users", consumes = MediaType.APPLICATION_JSON_VALUE)
+                class UserController {
+                    @GetMapping(value = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
+                    @Operation(summary = "Get a user", description = "Returns one user")
+                    @ApiResponse(responseCode = "200", description = "Found",
+                        headers = @Header(name = "X-Trace-Id", description = "Trace identifier",
+                            schema = @Schema(type = "string")),
+                        content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = UserDto.class)))
+                    UserDto get(
+                        @PathVariable String id,
+                        @RequestHeader(name = "X-Tenant", required = true)
+                        @Parameter(description = "Tenant identifier", example = "acme") String tenant) {
+                        return null;
+                    }
+                }
+                """;
+
+        WebApiInfo api = parser.parse(parse(source)).get(0).getApis().get(0);
+
+        assertEquals("Get a user", api.getSummary());
+        assertEquals(List.of("application/json"), api.getConsumes());
+        assertEquals(List.of("application/json"), api.getProduces());
+        ApiParam header = api.getParamsByLocation(ParamLocation.HEADER).get(0);
+        assertEquals("X-Tenant", header.getName());
+        assertTrue(header.isRequired());
+        assertEquals("Tenant identifier", header.getDescription());
+        assertEquals("acme", header.getExample());
+        assertEquals(1, api.getResponses().size());
+        assertEquals("200", api.getResponses().get(0).getStatusCode());
+        assertEquals("UserDto", api.getResponses().get(0).getDataType());
+        assertEquals("X-Trace-Id", api.getResponses().get(0).getHeaders().get(0).getName());
+        assertEquals("String", api.getResponses().get(0).getHeaders().get(0).getDataType());
+    }
+
+    @Test
+    void parsesSwaggerImplicitRequestHeader() {
+        String source = """
+                package com.example;
+                import org.springframework.web.bind.annotation.*;
+                import io.swagger.annotations.*;
+
+                @RestController
+                class ReportController {
+                    @GetMapping("/reports")
+                    @ApiImplicitParam(name = "X-Region", value = "Region code", paramType = "header",
+                        dataType = "String", required = true, example = "eu")
+                    String list() { return ""; }
+                }
+                """;
+
+        ApiParam header = parser.parse(parse(source)).get(0).getApis().get(0)
+                .getParamsByLocation(ParamLocation.HEADER).get(0);
+
+        assertEquals("X-Region", header.getName());
+        assertEquals("Region code", header.getDescription());
+        assertTrue(header.isRequired());
+    }
+
     private CompilationUnit parse(String source) {
         ParseResult<CompilationUnit> result = javaParser.parse(source);
         assertTrue(result.isSuccessful(), "Parse failed: " + result.getProblems());
