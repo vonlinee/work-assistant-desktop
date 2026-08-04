@@ -2,6 +2,7 @@ package org.assistant.tools.doc;
 
 import org.assistant.tools.doc.export.ApiExporter;
 import org.assistant.tools.doc.export.ApiExporterRegistry;
+import org.assistant.tools.doc.parser.ApiDocScanPlan;
 import org.assistant.tools.doc.parser.WebApiScanner;
 import org.assistant.ui.controls.Button;
 import org.assistant.ui.controls.ComboBox;
@@ -25,6 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 
 /**
  * Swing UI pane for the API Doc tool.
@@ -89,6 +92,11 @@ public class ApiDocToolPane extends BorderPane {
             }
         });
         topBar.add(browseBtn);
+
+        Button settingsBtn = new Button("Scan Settings");
+        settingsBtn.addActionListener(event -> ApiDocScanSettingsDialog.show(
+                ApiDocToolPane.this, workspaceStore, getProjectPathInput()));
+        topBar.add(settingsBtn);
 
         Button parseBtn = new Button("Parse");
         parseBtn.addMouseListener(new MouseAdapter() {
@@ -240,46 +248,148 @@ public class ApiDocToolPane extends BorderPane {
             return;
         }
 
-        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-        try {
-            WebApiScanner scanner = new WebApiScanner();
-            currentProject = scanner.scan(path);
-            rememberProjectPath(projectPath);
-
-            // Populate tree
-            rootNode = new DefaultMutableTreeNode("APIs");
-            int apiCount = 0;
-            for (ApiGroup group : currentProject.getGroups()) {
-                DefaultMutableTreeNode groupNode = new DefaultMutableTreeNode(
-                        new ApiTreeTableModel.ApiGroupWrapper(group));
-
-                for (WebApiInfo api : group.getApis()) {
-                    DefaultMutableTreeNode apiNode = new DefaultMutableTreeNode(
-                            new ApiTreeTableModel.ApiInfoWrapper(api));
-                    groupNode.add(apiNode);
-                    apiCount++;
-                }
-                rootNode.add(groupNode);
+        WebApiScanner scanner = new WebApiScanner();
+        ApiDocScanConfig config = workspaceStore.getEffectiveScanConfig(projectPath);
+        ProgressDialog searchProgress = createProgressDialog("Searching API source files", true, 0);
+        SwingWorker<ApiDocScanPlan, Void> searchWorker = new SwingWorker<>() {
+            @Override
+            protected ApiDocScanPlan doInBackground() {
+                return scanner.createScanPlan(path, config);
             }
 
-            treeModel.unbindTable();
-            treeModel = new ApiTreeTableModel(rootNode);
-            treeModel.bindTable(apiTable);
-            apiTable.getColumnModel().getColumn(1).setCellRenderer(new MethodCellRenderer());
+            @Override
+            protected void done() {
+                searchProgress.dialog().dispose();
+                try {
+                    ApiDocScanPlan plan = get();
+                    showScanSummaryAndParse(scanner, plan, projectPath);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException e) {
+                    showParseError("File search failed", e.getCause());
+                }
+            }
+        };
+        searchWorker.execute();
+        searchProgress.dialog().setVisible(true);
+    }
 
-            JOptionPane.showMessageDialog(this,
-                    "Parsed " + apiCount + " API endpoints from " +
-                            currentProject.getGroups().size() + " controllers.",
-                    "Parse Complete", JOptionPane.INFORMATION_MESSAGE);
-
-        } catch (Exception ex) {
-            log.error("Failed to parse project", ex);
-            JOptionPane.showMessageDialog(this,
-                    "Parse failed: " + ex.getMessage(),
-                    "Error", JOptionPane.ERROR_MESSAGE);
-        } finally {
-            setCursor(Cursor.getDefaultCursor());
+    private void showScanSummaryAndParse(WebApiScanner scanner, ApiDocScanPlan plan, String projectPath) {
+        String message = "Java files found: " + plan.getTotalJavaFiles()
+                + "\nFiles to parse: " + plan.getEffectiveFileCount()
+                + "\nFiltered files: " + plan.getFilteredFileCount()
+                + "\nParser workers: " + plan.getWorkerCount();
+        int choice = JOptionPane.showConfirmDialog(this, message, "API source scan summary",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.INFORMATION_MESSAGE);
+        if (choice == JOptionPane.OK_OPTION) {
+            parseScanPlan(scanner, plan, projectPath);
         }
+    }
+
+    private void parseScanPlan(WebApiScanner scanner, ApiDocScanPlan plan, String projectPath) {
+        ProgressDialog progress = createProgressDialog("Parsing API definitions", false,
+                Math.max(1, plan.getEffectiveFileCount()));
+
+        class ParseWorker extends SwingWorker<ApiProject, ParseProgress> {
+            @Override
+            protected ApiProject doInBackground() {
+                return scanner.scan(plan, (completed, total, file) ->
+                        publish(new ParseProgress(completed, total, file.getFileName().toString())));
+            }
+
+            @Override
+            protected void process(List<ParseProgress> updates) {
+                ParseProgress update = updates.get(updates.size() - 1);
+                progress.progressBar().setValue(update.completed());
+                progress.progressBar().setString(update.completed() + " / " + update.total());
+                progress.fileLabel().setText(update.fileName());
+            }
+
+            @Override
+            protected void done() {
+                progress.dialog().dispose();
+                try {
+                    currentProject = get();
+                    rememberProjectPath(projectPath);
+                    int apiCount = populateApiTable(currentProject);
+                    JOptionPane.showMessageDialog(ApiDocToolPane.this,
+                            "Parsed " + apiCount + " API endpoints from "
+                                    + currentProject.getGroups().size() + " controllers.",
+                            "Parse Complete", JOptionPane.INFORMATION_MESSAGE);
+                } catch (CancellationException ignored) {
+                    // Cancellation is an expected user action.
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException e) {
+                    showParseError("Parse failed", e.getCause());
+                }
+            }
+        }
+
+        ParseWorker worker = new ParseWorker();
+        progress.cancelButton().addActionListener(event -> worker.cancel(true));
+        worker.execute();
+        progress.dialog().setVisible(true);
+    }
+
+    private int populateApiTable(ApiProject project) {
+        rootNode = new DefaultMutableTreeNode("APIs");
+        int apiCount = 0;
+        for (ApiGroup group : project.getGroups()) {
+            DefaultMutableTreeNode groupNode = new DefaultMutableTreeNode(
+                    new ApiTreeTableModel.ApiGroupWrapper(group));
+            for (WebApiInfo api : group.getApis()) {
+                groupNode.add(new DefaultMutableTreeNode(new ApiTreeTableModel.ApiInfoWrapper(api)));
+                apiCount++;
+            }
+            rootNode.add(groupNode);
+        }
+
+        treeModel.unbindTable();
+        treeModel = new ApiTreeTableModel(rootNode);
+        treeModel.bindTable(apiTable);
+        apiTable.getColumnModel().getColumn(1).setCellRenderer(new MethodCellRenderer());
+        return apiCount;
+    }
+
+    private ProgressDialog createProgressDialog(String title, boolean indeterminate, int maximum) {
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        JDialog dialog = new JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL);
+        JProgressBar progressBar = new JProgressBar(0, maximum);
+        progressBar.setIndeterminate(indeterminate);
+        progressBar.setStringPainted(!indeterminate);
+        JLabel fileLabel = new JLabel(indeterminate ? "Searching..." : "Waiting to start...");
+        JButton cancelButton = new JButton("Cancel");
+        cancelButton.setVisible(!indeterminate);
+
+        JPanel content = new JPanel();
+        content.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        progressBar.setAlignmentX(Component.LEFT_ALIGNMENT);
+        fileLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cancelButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+        content.add(progressBar);
+        content.add(Box.createVerticalStrut(8));
+        content.add(fileLabel);
+        content.add(Box.createVerticalStrut(8));
+        content.add(cancelButton);
+        dialog.setContentPane(content);
+        dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        dialog.setSize(460, indeterminate ? 125 : 165);
+        dialog.setLocationRelativeTo(this);
+        return new ProgressDialog(dialog, progressBar, fileLabel, cancelButton);
+    }
+
+    private void showParseError(String title, Throwable error) {
+        log.error(title, error);
+        String message = error == null ? "Unknown error" : error.getMessage();
+        JOptionPane.showMessageDialog(this, title + ": " + message, "Error", JOptionPane.ERROR_MESSAGE);
+    }
+
+    private record ParseProgress(int completed, int total, String fileName) {
+    }
+
+    private record ProgressDialog(JDialog dialog, JProgressBar progressBar, JLabel fileLabel, JButton cancelButton) {
     }
 
     private void doExport(ApiProject projectToExport) {

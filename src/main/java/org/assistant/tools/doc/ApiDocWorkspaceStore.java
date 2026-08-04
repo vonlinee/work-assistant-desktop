@@ -13,7 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Persists API Doc UI state under {@code ~/work-assistant/}.
@@ -82,6 +84,55 @@ public final class ApiDocWorkspaceStore {
         save();
     }
 
+    public synchronized ApiDocScanConfig getGlobalScanConfig() {
+        return state.globalScanConfig.copy();
+    }
+
+    public synchronized void saveGlobalScanConfig(ApiDocScanConfig config) {
+        state.globalScanConfig = copyOrDefault(config);
+        save();
+    }
+
+    public synchronized ApiDocScanConfig getProjectScanConfig(String projectPath) {
+        String key = normalizePath(projectPath);
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+
+        ApiDocScanConfig config = state.projectScanConfigs.get(key);
+        return config == null ? null : config.copy();
+    }
+
+    public synchronized ApiDocScanConfig getEffectiveScanConfig(String projectPath) {
+        ApiDocScanConfig projectConfig = getProjectScanConfig(projectPath);
+        return projectConfig != null ? projectConfig : getGlobalScanConfig();
+    }
+
+    public synchronized void saveProjectScanConfig(String projectPath, ApiDocScanConfig config) {
+        String key = normalizePath(projectPath);
+        if (key == null || key.isBlank()) {
+            return;
+        }
+
+        state.projectScanConfigs.put(key, copyOrDefault(config));
+        save();
+    }
+
+    public synchronized void removeProjectScanConfig(String projectPath) {
+        String key = normalizePath(projectPath);
+        if (key == null || key.isBlank()) {
+            return;
+        }
+
+        state.projectScanConfigs.remove(key);
+        save();
+    }
+
+    public synchronized boolean hasProjectScanConfig(String projectPath) {
+        String key = normalizePath(projectPath);
+        return key != null && state.projectScanConfigs.containsKey(key);
+    }
+
     private void load() {
         try {
             Files.createDirectories(workspaceDirectory);
@@ -111,6 +162,15 @@ public final class ApiDocWorkspaceStore {
         if (state.recentProjects == null) {
             state.recentProjects = new ArrayList<>();
         }
+        if (state.globalScanConfig == null) {
+            state.globalScanConfig = new ApiDocScanConfig();
+        } else {
+            state.globalScanConfig = copyOrDefault(state.globalScanConfig);
+        }
+        if (state.projectScanConfigs == null) {
+            state.projectScanConfigs = new LinkedHashMap<>();
+        }
+
         List<String> normalizedProjects = new ArrayList<>();
         for (String project : state.recentProjects) {
             String normalized = normalizePath(project);
@@ -123,6 +183,15 @@ public final class ApiDocWorkspaceStore {
         }
         state.recentProjects = normalizedProjects;
         state.lastExportDirectory = normalizePath(state.lastExportDirectory);
+
+        Map<String, ApiDocScanConfig> normalizedConfigs = new LinkedHashMap<>();
+        for (Map.Entry<String, ApiDocScanConfig> entry : state.projectScanConfigs.entrySet()) {
+            String normalizedKey = normalizePath(entry.getKey());
+            if (normalizedKey != null && !normalizedKey.isBlank() && entry.getValue() != null) {
+                normalizedConfigs.put(normalizedKey, copyOrDefault(entry.getValue()));
+            }
+        }
+        state.projectScanConfigs = normalizedConfigs;
     }
 
     private void save() {
@@ -163,8 +232,14 @@ public final class ApiDocWorkspaceStore {
         }
     }
 
+    private ApiDocScanConfig copyOrDefault(ApiDocScanConfig config) {
+        return config == null ? new ApiDocScanConfig() : config.copy();
+    }
+
     private static final class ApiDocWorkspaceState {
         private List<String> recentProjects = new ArrayList<>();
         private String lastExportDirectory;
+        private ApiDocScanConfig globalScanConfig = new ApiDocScanConfig();
+        private Map<String, ApiDocScanConfig> projectScanConfigs = new LinkedHashMap<>();
     }
 }
