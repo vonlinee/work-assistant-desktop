@@ -156,9 +156,7 @@ public class ApiDocToolPane extends BorderPane {
                                 .getUserObject() instanceof ApiTreeTableModel.ApiInfoWrapper) {
                             ApiTreeTableModel.ApiInfoWrapper aw = (ApiTreeTableModel.ApiInfoWrapper) ((DefaultMutableTreeNode) node)
                                     .getUserObject();
-                            MockDataDialog dialog = new MockDataDialog(
-                                    SwingUtilities.getWindowAncestor(ApiDocToolPane.this), aw.api);
-                            dialog.setVisible(true);
+                            showApiDetails(aw.api);
                         }
                     }
                 }
@@ -187,13 +185,9 @@ public class ApiDocToolPane extends BorderPane {
                         ApiTreeTableModel.ApiInfoWrapper aw = (ApiTreeTableModel.ApiInfoWrapper) ((DefaultMutableTreeNode) node)
                                 .getUserObject();
                         JPopupMenu menu = new JPopupMenu();
-                        JMenuItem mockItem = new JMenuItem("Show Mock Data");
-                        mockItem.addActionListener(ev -> {
-                            MockDataDialog dialog = new MockDataDialog(
-                                    SwingUtilities.getWindowAncestor(ApiDocToolPane.this), aw.api);
-                            dialog.setVisible(true);
-                        });
-                        menu.add(mockItem);
+                        JMenuItem detailsItem = new JMenuItem("View API Details");
+                        detailsItem.addActionListener(event -> showApiDetails(aw.api));
+                        menu.add(detailsItem);
                         menu.show(e.getComponent(), e.getX(), e.getY());
                     }
                 }
@@ -672,6 +666,12 @@ public class ApiDocToolPane extends BorderPane {
             return null;
         }
         return filtered;
+    }
+
+    private void showApiDetails(WebApiInfo api) {
+        ApiDetailsDialog dialog = new ApiDetailsDialog(
+                SwingUtilities.getWindowAncestor(ApiDocToolPane.this), api);
+        dialog.setVisible(true);
     }
 
     private void loadProjectHistory(String preferredPath) {
