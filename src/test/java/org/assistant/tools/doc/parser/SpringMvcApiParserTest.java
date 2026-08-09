@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -222,6 +223,59 @@ class SpringMvcApiParserTest {
         CompilationUnit cu = parse(source);
         List<ApiGroup> groups = parser.parse(cu);
         assertEquals("PUT", groups.get(0).getApis().get(0).getMethod());
+    }
+
+    @Test
+    void expandsMultipleRequestMappingMethodsAndPaths() {
+        String source = """
+                package com.example;
+                import org.springframework.http.MediaType;
+                import org.springframework.web.bind.annotation.*;
+
+                @RestController
+                @RequestMapping(value = "/api", method = {RequestMethod.POST, RequestMethod.PUT},
+                        consumes = MediaType.APPLICATION_JSON_VALUE)
+                class BatchController {
+                    @RequestMapping(value = {"/users", "/members"})
+                    String save(@RequestBody UserDto body) { return ""; }
+                }
+                """;
+
+        List<WebApiInfo> apis = parser.parse(parse(source)).get(0).getApis();
+
+        assertEquals(4, apis.size());
+        assertEquals(List.of("POST", "POST", "PUT", "PUT"),
+                apis.stream().map(WebApiInfo::getMethod).toList());
+        assertEquals(List.of("/api/users", "/api/members", "/api/users", "/api/members"),
+                apis.stream().map(WebApiInfo::getPath).toList());
+        assertEquals(Set.of("application/json"), Set.copyOf(apis.get(0).getConsumes()));
+        assertEquals(ParamLocation.BODY, apis.get(0).getParams().get(0).getIn());
+    }
+
+    @Test
+    void supportsHttpExchangeInterfacesAndMultipartParts() {
+        String source = """
+                package com.example;
+                import org.springframework.web.bind.annotation.*;
+                import org.springframework.web.multipart.MultipartFile;
+                import org.springframework.web.service.annotation.*;
+
+                @HttpExchange("/files")
+                interface FileApi {
+                    @PostExchange("/upload")
+                    String upload(@RequestPart("file") MultipartFile file,
+                                  @ModelAttribute UploadForm form) { return ""; }
+                }
+                """;
+
+        CompilationUnit cu = parse(source);
+        assertTrue(parser.supports(cu));
+
+        WebApiInfo api = parser.parse(cu).get(0).getApis().get(0);
+        assertEquals("POST", api.getMethod());
+        assertEquals("/files/upload", api.getPath());
+        assertEquals(ParamLocation.FORM, api.getParams().get(0).getIn());
+        assertEquals(ParamLocation.FORM, api.getParams().get(1).getIn());
     }
 
     @Test

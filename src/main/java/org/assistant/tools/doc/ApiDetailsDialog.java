@@ -9,9 +9,12 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
+import javax.swing.UIManager;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -19,25 +22,72 @@ import java.awt.Insets;
 import java.awt.Window;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Displays parsed request, response, and mock data for one API endpoint.
  */
 public class ApiDetailsDialog extends JDialog {
 
+    private static final Map<String, Color> METHOD_COLORS = Map.of(
+            "GET", new Color(0x09, 0x69, 0xDA),
+            "POST", new Color(0x1A, 0x7F, 0x37),
+            "PUT", new Color(0x9A, 0x67, 0x00),
+            "DELETE", new Color(0xCF, 0x22, 0x2E),
+            "PATCH", new Color(0x08, 0x7F, 0x5B),
+            "HEAD", new Color(0x82, 0x50, 0xDF),
+            "OPTIONS", new Color(0x05, 0x50, 0xAE));
+
     public ApiDetailsDialog(Window owner, WebApiInfo api) {
         super(owner, "API Details: " + api.getMethod() + " " + api.getPath(), ModalityType.MODELESS);
-        setSize(980, 700);
-        setMinimumSize(new java.awt.Dimension(760, 520));
+        setSize(1080, 760);
+        setMinimumSize(new java.awt.Dimension(860, 560));
         setLocationRelativeTo(owner);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+
+        JPanel root = new JPanel(new BorderLayout());
+        root.add(createHeaderPanel(api), BorderLayout.NORTH);
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Overview", createOverviewPanel(api));
         tabs.addTab("Request", createRequestPanel(api));
         tabs.addTab("Response", createResponsePanel(api));
         tabs.addTab("Mock Data", new MockDataPanel(api));
-        setContentPane(tabs);
+        root.add(tabs, BorderLayout.CENTER);
+
+        setContentPane(root);
+    }
+
+    private Component createHeaderPanel(WebApiInfo api) {
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        Color separatorColor = UIManager.getColor("Separator.foreground");
+        if (separatorColor == null) {
+            separatorColor = Color.LIGHT_GRAY;
+        }
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, separatorColor),
+                BorderFactory.createEmptyBorder(14, 14, 12, 14)));
+
+        JPanel titleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        titleRow.setOpaque(false);
+        titleRow.add(methodBadge(api.getMethod()));
+
+        JLabel path = new JLabel(empty(api.getPath()));
+        path.setFont(path.getFont().deriveFont(Font.BOLD, 20f));
+        titleRow.add(path);
+        panel.add(titleRow, BorderLayout.NORTH);
+
+        JTextArea summary = new JTextArea(empty(api.getSummary()));
+        summary.setEditable(false);
+        summary.setOpaque(false);
+        summary.setLineWrap(true);
+        summary.setWrapStyleWord(true);
+        summary.setFont(summary.getFont().deriveFont(Font.PLAIN, 13f));
+        summary.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 2));
+        panel.add(summary, BorderLayout.CENTER);
+
+        return panel;
     }
 
     private Component createOverviewPanel(WebApiInfo api) {
@@ -49,6 +99,7 @@ public class ApiDetailsDialog extends JDialog {
         addValue(panel, row++, "Summary", api.getSummary());
         addValue(panel, row++, "Controller", api.getControllerClass());
         addValue(panel, row++, "Java Method", api.getMethodName());
+        addValue(panel, row++, "Tags", api.getTags().isEmpty() ? "" : String.join(", ", api.getTags()));
         addValue(panel, row++, "Consumes", join(api.getConsumes()));
         addValue(panel, row++, "Produces", join(api.getProduces()));
         addValue(panel, row++, "Return Type", api.getReturnType());
@@ -59,11 +110,12 @@ public class ApiDetailsDialog extends JDialog {
         GridBagConstraints labelConstraints = constraints(0, row, 1, 0);
         labelConstraints.anchor = GridBagConstraints.NORTHWEST;
         panel.add(descriptionLabel, labelConstraints);
-        JTextArea description = new JTextArea(empty(api.getDescription()), 6, 70);
+        JTextArea description = new JTextArea(empty(api.getDescription()), 8, 72);
         description.setEditable(false);
         description.setLineWrap(true);
         description.setWrapStyleWord(true);
         description.setBackground(panel.getBackground());
+        description.setBorder(BorderFactory.createEmptyBorder());
         GridBagConstraints descriptionConstraints = constraints(1, row, 1, 1);
         descriptionConstraints.fill = GridBagConstraints.BOTH;
         panel.add(new JScrollPane(description), descriptionConstraints);
@@ -75,13 +127,19 @@ public class ApiDetailsDialog extends JDialog {
         panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         panel.add(new JLabel("Consumes: " + join(api.getConsumes())), BorderLayout.NORTH);
 
-        List<ApiParam> requestParams = api.getParams().stream()
-                .filter(param -> param.getIn() != ParamLocation.HEADER).toList();
-        List<ApiParam> requestHeaders = api.getParamsByLocation(ParamLocation.HEADER);
         JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Parameters (" + requestParams.size() + ")", parameterTable(requestParams));
-        tabs.addTab("Headers (" + requestHeaders.size() + ")", parameterTable(requestHeaders));
-        tabs.addTab("Body Fields", fieldTable(requestFieldRows(api)));
+        tabs.addTab("All (" + api.getParams().size() + ")", parameterTable(api.getParams()));
+        tabs.addTab("Query (" + api.getParamsByLocation(ParamLocation.QUERY).size() + ")",
+                parameterTable(api.getParamsByLocation(ParamLocation.QUERY)));
+        tabs.addTab("Path (" + api.getParamsByLocation(ParamLocation.PATH).size() + ")",
+                parameterTable(api.getParamsByLocation(ParamLocation.PATH)));
+        tabs.addTab("Header (" + api.getParamsByLocation(ParamLocation.HEADER).size() + ")",
+                parameterTable(api.getParamsByLocation(ParamLocation.HEADER)));
+        tabs.addTab("Cookie (" + api.getParamsByLocation(ParamLocation.COOKIE).size() + ")",
+                parameterTable(api.getParamsByLocation(ParamLocation.COOKIE)));
+        tabs.addTab("Form (" + api.getParamsByLocation(ParamLocation.FORM).size() + ")",
+                parameterTable(api.getParamsByLocation(ParamLocation.FORM)));
+        tabs.addTab("Payload Fields", fieldTable(requestFieldRows(api)));
         panel.add(tabs, BorderLayout.CENTER);
         return panel;
     }
@@ -108,7 +166,8 @@ public class ApiDetailsDialog extends JDialog {
                     param.getDescription(), param.getExample()
             });
         }
-        return table(rows, new String[] { "Name", "Location", "Type", "Required", "Default", "Description", "Example" });
+        return table(rows, new String[] { "Name", "Location", "Type", "Required", "Default", "Description", "Example" },
+                new int[] { 150, 90, 160, 80, 150, 320, 180 });
     }
 
     private Component responseTable(WebApiInfo api) {
@@ -123,7 +182,8 @@ public class ApiDetailsDialog extends JDialog {
                 });
             }
         }
-        return table(rows, new String[] { "Status", "Description", "Type", "Media Type" });
+        return table(rows, new String[] { "Status", "Description", "Type", "Media Type" },
+                new int[] { 90, 320, 180, 180 });
     }
 
     private Component responseHeaderTable(WebApiInfo api) {
@@ -136,13 +196,16 @@ public class ApiDetailsDialog extends JDialog {
                 });
             }
         }
-        return table(rows, new String[] { "Status", "Name", "Type", "Required", "Description", "Example" });
+        return table(rows, new String[] { "Status", "Name", "Type", "Required", "Description", "Example" },
+                new int[] { 90, 160, 120, 80, 260, 180 });
     }
 
     private List<Object[]> requestFieldRows(WebApiInfo api) {
         List<Object[]> rows = new ArrayList<>();
-        for (ApiParam param : api.getParamsByLocation(ParamLocation.BODY)) {
-            addFieldRows(rows, param.getName(), param.getFields());
+        for (ApiParam param : api.getParams()) {
+            if (param.getIn() == ParamLocation.BODY || param.getIn() == ParamLocation.FORM) {
+                addFieldRows(rows, param.getName(), param.getFields());
+            }
         }
         return rows;
     }
@@ -162,7 +225,8 @@ public class ApiDetailsDialog extends JDialog {
     }
 
     private Component fieldTable(List<Object[]> rows) {
-        return table(rows, new String[] { "Owner", "Field", "Type", "Required", "Description", "Example", "Default" });
+        return table(rows, new String[] { "Owner", "Field", "Type", "Required", "Description", "Example", "Default" },
+                new int[] { 100, 220, 150, 80, 260, 160, 160 });
     }
 
     private void addFieldRows(List<Object[]> rows, String owner, List<FieldInfo> fields) {
@@ -183,7 +247,7 @@ public class ApiDetailsDialog extends JDialog {
         }
     }
 
-    private Component table(List<Object[]> rows, String[] columns) {
+    private Component table(List<Object[]> rows, String[] columns, int[] widths) {
         DefaultTableModel model = new DefaultTableModel(rows.toArray(Object[][]::new), columns) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -195,10 +259,24 @@ public class ApiDetailsDialog extends JDialog {
         table.setRowHeight(26);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        for (int index = 0; index < table.getColumnCount(); index++) {
-            table.getColumnModel().getColumn(index).setPreferredWidth(index == 5 ? 260 : 130);
+        table.setFillsViewportHeight(true);
+        table.getTableHeader().setReorderingAllowed(false);
+        for (int index = 0; index < table.getColumnCount() && index < widths.length; index++) {
+            table.getColumnModel().getColumn(index).setPreferredWidth(widths[index]);
         }
         return new JScrollPane(table);
+    }
+
+    private Component methodBadge(String method) {
+        String key = method == null ? "" : method.toUpperCase(Locale.ROOT);
+        Color color = METHOD_COLORS.getOrDefault(key, new Color(0x5A, 0x67, 0x76));
+        JLabel badge = new JLabel(key.isBlank() ? "UNKNOWN" : key);
+        badge.setOpaque(true);
+        badge.setForeground(Color.WHITE);
+        badge.setFont(badge.getFont().deriveFont(Font.BOLD, 12f));
+        badge.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        badge.setBackground(color);
+        return badge;
     }
 
     private void addValue(JPanel panel, int row, String label, String value) {
