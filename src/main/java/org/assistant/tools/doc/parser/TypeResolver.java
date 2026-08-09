@@ -208,6 +208,15 @@ public class TypeResolver {
         List<FieldInfo> fields = new ArrayList<>();
         Map<String, Type> typeBindings = createTypeBindings(clazz, resolvedType);
 
+        // Include inherited DTO fields, carrying concrete generic bindings into the parent type.
+        for (ClassOrInterfaceType extendedType : clazz.getExtendedTypes()) {
+            Type resolvedParentType = substituteType(extendedType, typeBindings);
+            List<FieldInfo> parentFields = resolve(resolvedParentType, depth + 1);
+            if (!parentFields.isEmpty()) {
+                fields.addAll(parentFields);
+            }
+        }
+
         for (FieldDeclaration fieldDecl : clazz.getFields()) {
             // Skip static fields
             if (fieldDecl.isStatic()) {

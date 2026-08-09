@@ -113,6 +113,25 @@ class TypeResolverTest {
                 }
                 """);
 
+        Files.writeString(srcRoot.resolve("Result.java"), """
+                package com.example.dto;
+
+                public class Result<T> {
+                    private Integer code;
+                    private T data;
+                    private String message;
+                }
+                """);
+
+        Files.writeString(srcRoot.resolve("ListResult.java"), """
+                package com.example.dto;
+
+                import java.util.List;
+
+                public class ListResult<T> extends Result<List<T>> {
+                }
+                """);
+
         Files.writeString(srcRoot.resolve("PagePayload.java"), """
                 package com.example.dto;
 
@@ -238,6 +257,36 @@ class TypeResolverTest {
         FieldInfo arrayData = field(resolver.resolve("ApiResult<UserDto[]>"), "data");
         assertEquals("UserDto[]", arrayData.getType());
         assertEquals(5, arrayData.getChildren().size());
+    }
+
+    @Test
+    void resolvesGenericResultAndInheritedListResultPayloads() {
+        List<FieldInfo> resultFields = resolver.resolve("Result<UserDto>");
+        assertEquals(List.of("code", "data", "message"), resultFields.stream().map(FieldInfo::getName).toList());
+        FieldInfo resultData = field(resultFields, "data");
+        assertEquals("UserDto", resultData.getType());
+        assertEquals(5, resultData.getChildren().size());
+
+        List<FieldInfo> listResultFields = resolver.resolve("ListResult<UserDto>");
+        assertEquals(List.of("code", "data", "message"),
+                listResultFields.stream().map(FieldInfo::getName).toList());
+        FieldInfo listData = field(listResultFields, "data");
+        assertEquals("List<UserDto>", listData.getType());
+        assertEquals(5, listData.getChildren().size());
+    }
+
+    @Test
+    void resolvesNestedGenericResultTypes() {
+        List<FieldInfo> fields = resolver.resolve("Result<ListResult<UserDto>>");
+
+        FieldInfo data = field(fields, "data");
+        assertEquals("ListResult<UserDto>", data.getType());
+        assertEquals(List.of("code", "data", "message"),
+                data.getChildren().stream().map(FieldInfo::getName).toList());
+
+        FieldInfo listData = field(data.getChildren(), "data");
+        assertEquals("List<UserDto>", listData.getType());
+        assertEquals(5, listData.getChildren().size());
     }
 
     @Test
