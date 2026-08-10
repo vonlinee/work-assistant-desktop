@@ -21,8 +21,8 @@ public class MainFrame extends JFrame {
 		// 窗体居中
 		SwingUtils.alignToCenter(app);
 
-		ToolCollectionPane tabPane = new ToolCollectionPane();
-		app.add(tabPane);
+		ToolCollectionPane workspace = new ToolCollectionPane();
+		app.setContentPane(workspace);
 		app.setTitle(Messages.getString("app.title"));
 		app.setVisible(true);
 	}

@@ -8,6 +8,14 @@ public interface ToolProvider {
 
 	JComponent getView();
 
+	default String getMenuPath() {
+		return "Tools";
+	}
+
+	default Icon getIcon() {
+		return null;
+	}
+
 	default int getOrder() {
 		return Integer.MIN_VALUE;
 	}
