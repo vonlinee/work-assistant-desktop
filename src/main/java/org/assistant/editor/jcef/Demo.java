@@ -1,12 +1,10 @@
-package org.assistant;
-
-import org.assistant.editor.jcef.JcefMonacoEditor;
+package org.assistant.editor.jcef;
 
 import javax.swing.*;
 
-public class Frame extends JFrame {
+public class Demo extends JFrame {
 
-	public Frame() {
+	public Demo() {
 		setTitle("Hello World");
 		setSize(400, 300);
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -17,6 +15,6 @@ public class Frame extends JFrame {
 	}
 	public static void main(String[] args) {
 		System.out.println("Hello World!");
-		new Frame().setVisible(true);
+		new Demo().setVisible(true);
 	}
 }
