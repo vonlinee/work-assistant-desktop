@@ -92,6 +92,15 @@ class OpenApiExporterTest {
     @Test
     void exportsSwagger20AsYaml() throws IOException {
         ApiProject project = buildSampleProject();
+        WebApiInfo api = project.getGroups().get(0).getApis().get(0);
+        FieldInfo userId = new FieldInfo();
+        userId.setName("id");
+        userId.setType("Long");
+        FieldInfo userName = new FieldInfo();
+        userName.setName("name");
+        userName.setType("String");
+        api.setReturnTypeFields(List.of(userId, userName));
+
         File output = tempDir.resolve("swagger2.yml").toFile();
 
         OpenApiExporter exporter = new OpenApiExporter(OpenApiExporter.OpenApiVersion.SWAGGER_2_YAML);
@@ -102,7 +111,21 @@ class OpenApiExporterTest {
         Map<String, Object> spec = new Yaml().load(Files.readString(output.toPath()));
         assertEquals("2.0", spec.get("swagger"));
         assertTrue(map(spec.get("paths")).containsKey("/api/users"));
-        assertTrue(map(spec.get("definitions")).containsKey("User"));
+        Map<String, Object> definitions = map(spec.get("definitions"));
+        assertTrue(definitions.containsKey("User"));
+        Map<String, Object> paths = map(spec.get("paths"));
+        Map<String, Object> operation = map(map(paths.get("/api/users")).get("get"));
+        Map<String, Object> response = map(map(operation.get("responses")).get("200"));
+        assertEquals("#/definitions/User", map(map(response.get("schema")).get("items")).get("$ref"));
+    }
+
+    @Test
+    void registersSwagger20YamlExporter() {
+        ApiExporter exporter = ApiExporterRegistry.getInstance()
+                .getExporter("Swagger 2.0 (YAML)")
+                .orElseThrow();
+
+        assertEquals("yml", exporter.getFileExtension());
     }
 
     @Test

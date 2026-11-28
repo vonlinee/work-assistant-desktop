@@ -26,6 +26,7 @@ public class ApiExporterRegistry {
         register(new OpenApiExporter(OpenApiExporter.OpenApiVersion.V3_0));
         register(new OpenApiExporter(OpenApiExporter.OpenApiVersion.V3_1));
         register(new OpenApiExporter(OpenApiExporter.OpenApiVersion.SWAGGER_2));
+        register(new OpenApiExporter(OpenApiExporter.OpenApiVersion.SWAGGER_2_YAML));
         register(new HtmlExporter());
         register(new MarkdownExporter());
     }
