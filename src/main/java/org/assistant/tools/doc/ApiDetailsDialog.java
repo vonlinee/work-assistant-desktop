@@ -92,7 +92,7 @@ public class ApiDetailsDialog extends JDialog {
 
     private Component createOverviewPanel(WebApiInfo api) {
         JPanel panel = new JPanel(new GridBagLayout());
-        panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+        // panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
         int row = 0;
         addValue(panel, row++, "Method", api.getMethod());
         addValue(panel, row++, "Path", api.getPath());
@@ -119,6 +119,16 @@ public class ApiDetailsDialog extends JDialog {
         GridBagConstraints descriptionConstraints = constraints(1, row, 1, 1);
         descriptionConstraints.fill = GridBagConstraints.BOTH;
         panel.add(new JScrollPane(description), descriptionConstraints);
+
+        // Give the unused vertical space to a trailing row so the overview content stays top-aligned.
+        GridBagConstraints fillerConstraints = new GridBagConstraints();
+        fillerConstraints.gridx = 0;
+        fillerConstraints.gridy = row + 1;
+        fillerConstraints.gridwidth = 2;
+        fillerConstraints.weightx = 1;
+        fillerConstraints.weighty = 1;
+        fillerConstraints.fill = GridBagConstraints.VERTICAL;
+        panel.add(new JPanel(), fillerConstraints);
         return panel;
     }
 
