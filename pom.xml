@@ -240,7 +240,14 @@
 			<artifactId>jcefmaven</artifactId>
 			<version>143.0.14</version>
 			<scope>system</scope>
-			<systemPath>${project.basedir}/libs/jcefmaven/jcefmaven-143.0.14.jar</systemPath>
+			<systemPath>${project.basedir}/libs/me/friwi/jcefmaven/143.0.14/jcefmaven-143.0.14.jar</systemPath>
+		</dependency>
+		<dependency>
+			<groupId>me.friwi</groupId>
+			<artifactId>jcef-api</artifactId>
+			<version>jcef-cffac27+cef-143.0.14+gdd46a37+chromium-143.0.7499.193</version>
+			<scope>system</scope>
+			<systemPath>${project.basedir}/libs/me/friwi/jcef-api/jcef-cffac27+cef-143.0.14+gdd46a37+chromium-143.0.7499.193/jcef-api-jcef-cffac27+cef-143.0.14+gdd46a37+chromium-143.0.7499.193.jar</systemPath>
 		</dependency>
 	</dependencies>
 
