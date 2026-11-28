@@ -66,7 +66,9 @@ class ApiExporterMetadataTest {
 
         Map<String, Object> created = map(map(operation.get("responses")).get("201"));
         assertTrue(map(created.get("headers")).containsKey("X-Trace-Id"));
-        assertTrue(map(map(created.get("schema")).get("properties")).containsKey("id"));
+        assertEquals("#/definitions/UserResponse", map(created.get("schema")).get("$ref"));
+        Map<String, Object> definitions = map(spec.get("definitions"));
+        assertTrue(map(map(definitions.get("UserResponse")).get("properties")).containsKey("id"));
     }
 
     @Test

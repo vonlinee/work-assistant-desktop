@@ -90,6 +90,79 @@ class OpenApiExporterTest {
     }
 
     @Test
+    void exportsSwagger20AsYaml() throws IOException {
+        ApiProject project = buildSampleProject();
+        File output = tempDir.resolve("swagger2.yml").toFile();
+
+        OpenApiExporter exporter = new OpenApiExporter(OpenApiExporter.OpenApiVersion.SWAGGER_2_YAML);
+        assertEquals("Swagger 2.0 (YAML)", exporter.getFormatName());
+        assertEquals("yml", exporter.getFileExtension());
+        exporter.export(project, output);
+
+        Map<String, Object> spec = new Yaml().load(Files.readString(output.toPath()));
+        assertEquals("2.0", spec.get("swagger"));
+        assertTrue(map(spec.get("paths")).containsKey("/api/users"));
+        assertTrue(map(spec.get("definitions")).containsKey("User"));
+    }
+
+    @Test
+    void exportsSwagger2ComplexTypesAsReusableDefinitions() throws IOException {
+        ApiProject project = buildSampleProject();
+        WebApiInfo api = project.getGroups().get(0).getApis().get(0);
+        api.setReturnType("User");
+
+        FieldInfo userId = new FieldInfo();
+        userId.setName("id");
+        userId.setType("Long");
+        FieldInfo userName = new FieldInfo();
+        userName.setName("name");
+        userName.setType("String");
+        FieldInfo roles = new FieldInfo();
+        roles.setName("roles");
+        roles.setType("List<UserRole>");
+        FieldInfo roleName = new FieldInfo();
+        roleName.setName("name");
+        roleName.setType("String");
+        roles.setChildren(List.of(roleName));
+        api.setReturnTypeFields(List.of(userId, userName, roles));
+
+        ApiParam request = new ApiParam();
+        request.setName("body");
+        request.setDataType("UserCreateRequest");
+        request.setIn(ParamLocation.BODY);
+        request.setRequired(true);
+        FieldInfo username = new FieldInfo();
+        username.setName("username");
+        username.setType("String");
+        request.setFields(List.of(username));
+        api.addParam(request);
+
+        File output = tempDir.resolve("swagger2-definitions.json").toFile();
+        new OpenApiExporter(OpenApiExporter.OpenApiVersion.SWAGGER_2).export(project, output);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> spec = new Yaml().load(Files.readString(output.toPath()));
+        Map<String, Object> definitions = map(spec.get("definitions"));
+        assertTrue(definitions.containsKey("User"));
+        assertTrue(definitions.containsKey("UserCreateRequest"));
+
+        Map<String, Object> paths = map(spec.get("paths"));
+        Map<String, Object> operation = map(map(paths.get("/api/users")).get("get"));
+        Map<String, Object> parameters = ((List<Map<String, Object>>) operation.get("parameters")).stream()
+                .filter(parameter -> "body".equals(parameter.get("in")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("#/definitions/UserCreateRequest", map(parameters.get("schema")).get("$ref"));
+
+        Map<String, Object> responses = map(operation.get("responses"));
+        assertEquals("#/definitions/User", map(map(responses.get("200")).get("schema")).get("$ref"));
+        assertTrue(map(map(definitions.get("User")).get("properties")).containsKey("name"));
+        assertTrue(definitions.containsKey("UserRole"));
+        Map<String, Object> rolesSchema = map(map(map(definitions.get("User")).get("properties")).get("roles"));
+        assertEquals("#/definitions/UserRole", map(rolesSchema.get("items")).get("$ref"));
+    }
+
+    @Test
     void exportsNestedCollectionFieldAsArraySchema() throws IOException {
         ApiProject project = buildSampleProject();
         WebApiInfo api = project.getGroups().get(0).getApis().get(0);

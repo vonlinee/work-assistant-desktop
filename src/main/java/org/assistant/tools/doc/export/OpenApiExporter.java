@@ -21,7 +21,7 @@ import java.util.*;
  * <li>{@link OpenApiVersion#V3_1} — OpenAPI 3.1.0</li>
  * <li>{@link OpenApiVersion#SWAGGER_2} — Swagger 2.0</li>
  * </ul>
- * Output format is YAML for OpenAPI 3.x and JSON for Swagger 2.0.
+ * OpenAPI 3.x and Swagger 2.0 YAML outputs use YAML; Swagger 2.0 JSON remains available.
  * </p>
  */
 public class OpenApiExporter implements ApiExporter {
@@ -29,7 +29,8 @@ public class OpenApiExporter implements ApiExporter {
     public enum OpenApiVersion {
         V3_0("OpenAPI 3.0", "yaml", "3.0.3"),
         V3_1("OpenAPI 3.1", "yaml", "3.1.0"),
-        SWAGGER_2("Swagger 2.0", "json", "2.0");
+        SWAGGER_2("Swagger 2.0", "json", "2.0"),
+        SWAGGER_2_YAML("Swagger 2.0 (YAML)", "yml", "2.0");
 
         final String displayName;
         final String extension;
@@ -60,7 +61,7 @@ public class OpenApiExporter implements ApiExporter {
 
     @Override
     public void export(ApiProject project, File output) throws IOException {
-        if (version == OpenApiVersion.SWAGGER_2) {
+        if (version == OpenApiVersion.SWAGGER_2 || version == OpenApiVersion.SWAGGER_2_YAML) {
             exportSwagger2(project, output);
         } else {
             exportOpenApi3(project, output);
@@ -201,6 +202,7 @@ public class OpenApiExporter implements ApiExporter {
     private void exportSwagger2(ApiProject project, File output) throws IOException {
         Map<String, Object> spec = new LinkedHashMap<>();
         spec.put("swagger", "2.0");
+        Swagger2SchemaRegistry schemas = new Swagger2SchemaRegistry();
 
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("title", project.getProjectName() != null ? project.getProjectName() : "API");
@@ -234,18 +236,29 @@ public class OpenApiExporter implements ApiExporter {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> pathItem = (Map<String, Object>) paths.get(path);
 
-                Map<String, Object> operation = buildSwagger2Operation(api, group.getName());
+                Map<String, Object> operation = buildSwagger2Operation(api, group.getName(), schemas);
                 pathItem.put(api.getMethod().toLowerCase(), operation);
             }
         }
         spec.put("paths", paths);
+        if (!schemas.definitions().isEmpty()) {
+            spec.put("definitions", schemas.definitions());
+        }
 
-        // Write as JSON
-        Gson gson = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
-        Files.writeString(output.toPath(), gson.toJson(spec), StandardCharsets.UTF_8);
+        if (version == OpenApiVersion.SWAGGER_2_YAML) {
+            DumperOptions options = new DumperOptions();
+            options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+            options.setPrettyFlow(true);
+            options.setAllowUnicode(true);
+            Files.writeString(output.toPath(), new Yaml(options).dump(spec), StandardCharsets.UTF_8);
+        } else {
+            Gson gson = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+            Files.writeString(output.toPath(), gson.toJson(spec), StandardCharsets.UTF_8);
+        }
     }
 
-    private Map<String, Object> buildSwagger2Operation(WebApiInfo api, String tag) {
+    private Map<String, Object> buildSwagger2Operation(WebApiInfo api, String tag,
+            Swagger2SchemaRegistry schemas) {
         Map<String, Object> op = new LinkedHashMap<>();
 
         if (api.getSummary() != null)
@@ -277,7 +290,7 @@ public class OpenApiExporter implements ApiExporter {
             }
 
             if ("body".equals(inVal)) {
-                p.put("schema", buildSchema(param.getDataType(), param.getFields()));
+                p.put("schema", schemas.buildSchema(param.getDataType(), param.getFields()));
             } else {
                 p.put("type", javaTypeToOpenApiType(param.getDataType()));
                 if (param.getDefaultValue() != null)
@@ -292,7 +305,7 @@ public class OpenApiExporter implements ApiExporter {
             op.put("parameters", parameters);
 
         // Responses
-        op.put("responses", buildSwagger2Responses(api));
+        op.put("responses", buildSwagger2Responses(api, schemas));
 
         return op;
     }
@@ -358,11 +371,11 @@ public class OpenApiExporter implements ApiExporter {
         return response;
     }
 
-    private Map<String, Object> buildSwagger2Responses(WebApiInfo api) {
+    private Map<String, Object> buildSwagger2Responses(WebApiInfo api, Swagger2SchemaRegistry schemas) {
         Map<String, Object> responses = new LinkedHashMap<>();
         if (api.getResponses().isEmpty()) {
             responses.put("200", buildSwagger2Response("Successful operation", api.getReturnType(),
-                    List.of(), api.getReturnTypeFields()));
+                    List.of(), api.getReturnTypeFields(), schemas));
             return responses;
         }
 
@@ -370,17 +383,17 @@ public class OpenApiExporter implements ApiExporter {
             String statusCode = valueOrDefault(response.getStatusCode(), "default");
             responses.put(statusCode, buildSwagger2Response(
                     valueOrDefault(response.getDescription(), "Response " + statusCode),
-                    response.getDataType(), response.getHeaders(), response.getFields()));
+                    response.getDataType(), response.getHeaders(), response.getFields(), schemas));
         }
         return responses;
     }
 
     private Map<String, Object> buildSwagger2Response(String description, String dataType,
-            List<ApiHeader> headers, List<FieldInfo> fields) {
+            List<ApiHeader> headers, List<FieldInfo> fields, Swagger2SchemaRegistry schemas) {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("description", description);
         if (hasResponseBody(dataType, fields))
-            response.put("schema", buildSchema(dataType, fields));
+            response.put("schema", schemas.buildSchema(dataType, fields));
 
         if (headers != null && !headers.isEmpty()) {
             Map<String, Object> headerMap = new LinkedHashMap<>();
@@ -398,6 +411,154 @@ public class OpenApiExporter implements ApiExporter {
             response.put("headers", headerMap);
         }
         return response;
+    }
+
+    /**
+     * Collects reusable Swagger 2.0 definitions while building operations. The
+     * parser already resolves DTO fields, so the exporter can preserve those
+     * models and reference them from request/response schemas.
+     */
+    private final class Swagger2SchemaRegistry {
+        private static final Set<String> COLLECTION_TYPES = Set.of(
+                "List", "ArrayList", "LinkedList", "Set", "HashSet", "LinkedHashSet",
+                "TreeSet", "Collection", "Iterable");
+        private static final Set<String> TRANSPARENT_WRAPPERS = Set.of(
+                "Optional", "ResponseEntity", "Mono", "Flux", "Future", "CompletableFuture");
+        private final Map<String, Map<String, Object>> definitions = new LinkedHashMap<>();
+
+        private Map<String, Map<String, Object>> definitions() {
+            return definitions;
+        }
+
+        private Map<String, Object> buildSchema(String dataType, List<FieldInfo> fields) {
+            String type = normalizeType(dataType);
+            List<String> arguments = genericArguments(type);
+            String baseType = simpleTypeName(type);
+
+            if (COLLECTION_TYPES.contains(baseType) || type.endsWith("[]")) {
+                String itemType = type.endsWith("[]")
+                        ? type.substring(0, type.length() - 2).trim()
+                        : arguments.isEmpty() ? "" : arguments.get(0);
+                Map<String, Object> schema = new LinkedHashMap<>();
+                schema.put("type", "array");
+                schema.put("items", itemType.isBlank()
+                        ? (fields == null || fields.isEmpty() ? Map.of("type", "object") : buildObjectSchema(fields))
+                        : buildSchema(itemType, fields));
+                return schema;
+            }
+
+            if (TRANSPARENT_WRAPPERS.contains(baseType) && !arguments.isEmpty()) {
+                return buildSchema(arguments.get(0), fields);
+            }
+
+            String modelName = modelName(type);
+            if (!modelName.isBlank() && fields != null && !fields.isEmpty()) {
+                registerDefinition(modelName, fields);
+                return ref(modelName);
+            }
+            if (!modelName.isBlank() && definitions.containsKey(modelName)) {
+                return ref(modelName);
+            }
+            if (fields != null && !fields.isEmpty()) {
+                return buildObjectSchema(fields);
+            }
+            return new LinkedHashMap<>(Map.of("type", javaTypeToOpenApiType(type)));
+        }
+
+        private void registerDefinition(String modelName, List<FieldInfo> fields) {
+            if (definitions.containsKey(modelName)) {
+                return;
+            }
+            // Reserve the name first so circular field references resolve to a ref.
+            definitions.put(modelName, new LinkedHashMap<>());
+            definitions.put(modelName, buildObjectSchema(fields));
+        }
+
+        private Map<String, Object> buildObjectSchema(List<FieldInfo> fields) {
+            Map<String, Object> schema = new LinkedHashMap<>();
+            schema.put("type", "object");
+            Map<String, Object> properties = new LinkedHashMap<>();
+            List<String> required = new ArrayList<>();
+
+            for (FieldInfo field : fields) {
+                Map<String, Object> property = buildSchema(field.getType(),
+                        field.hasChildren() ? field.getChildren() : List.of());
+                if (field.getDescription() != null && !field.getDescription().isEmpty()) {
+                    property.put("description", field.getDescription());
+                }
+                if (field.getExample() != null && !field.getExample().isEmpty()) {
+                    property.put("example", field.getExample());
+                }
+                if (field.getDefaultValue() != null && !field.getDefaultValue().isEmpty()) {
+                    property.put("default", field.getDefaultValue());
+                }
+                if (field.isRequired()) {
+                    required.add(field.getName());
+                }
+                properties.put(field.getName(), property);
+            }
+            schema.put("properties", properties);
+            if (!required.isEmpty()) {
+                schema.put("required", required);
+            }
+            return schema;
+        }
+
+        private Map<String, Object> ref(String modelName) {
+            return new LinkedHashMap<>(Map.of("$ref", "#/definitions/" + modelName));
+        }
+
+        private String modelName(String type) {
+            String baseType = simpleTypeName(type);
+            if (baseType.isBlank() || COLLECTION_TYPES.contains(baseType)
+                    || TRANSPARENT_WRAPPERS.contains(baseType)
+                    || "Map".equals(baseType) || "Object".equals(baseType)) {
+                return "";
+            }
+            return baseType;
+        }
+
+        private String normalizeType(String type) {
+            return type == null ? "" : type.trim();
+        }
+
+        private String simpleTypeName(String type) {
+            String value = type;
+            int genericStart = value.indexOf('<');
+            if (genericStart >= 0) {
+                value = value.substring(0, genericStart);
+            }
+            value = value.replace("[]", "").trim();
+            int dot = value.lastIndexOf('.');
+            return dot >= 0 ? value.substring(dot + 1) : value;
+        }
+
+        private List<String> genericArguments(String type) {
+            int start = type.indexOf('<');
+            if (start < 0 || !type.endsWith(">")) {
+                return List.of();
+            }
+            String content = type.substring(start + 1, type.length() - 1);
+            List<String> result = new ArrayList<>();
+            int depth = 0;
+            int tokenStart = 0;
+            for (int i = 0; i < content.length(); i++) {
+                char character = content.charAt(i);
+                if (character == '<') {
+                    depth++;
+                } else if (character == '>') {
+                    depth--;
+                } else if (character == ',' && depth == 0) {
+                    result.add(content.substring(tokenStart, i).trim());
+                    tokenStart = i + 1;
+                }
+            }
+            String last = content.substring(tokenStart).trim();
+            if (!last.isBlank()) {
+                result.add(last);
+            }
+            return result;
+        }
     }
 
     private boolean hasResponseBody(String dataType, List<FieldInfo> fields) {
