@@ -9,7 +9,6 @@ import org.cef.CefSettings;
 import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.io.File;
 
 public class JcefBootstrap {
 
@@ -23,15 +22,16 @@ public class JcefBootstrap {
 		CefAppBuilder builder = new CefAppBuilder();
 		// Configure the builder instance
 		// 设置 cef chrome实例的目录，关键，若不设置他会默认从网络中下载，国外网络可能下载不稳定导致失败
-		// 我的 cef chrome 位于项目的chrome目录下 C:\Users\Administrator\Desktop\project\java\demo-desktop\chrome
-		builder.setInstallDir(new File("jcef-bundle")); // Default
+		// builder.setInstallDir(new File("jcef-bundle")); // Default
 		// 由于是手动设置cef的chrome，我们要跳过ins检查，防止版本不一致导致从镜像站下载
 		builder.setSkipInstallation(true);
 
 		builder.setProgressHandler(new ConsoleProgressHandler()); // Default
 		builder.addJcefArgs("--disable-gpu"); // Just an example
 		CefSettings settings = builder.getCefSettings();
-		settings.windowless_rendering_enabled = true; // Default - select OSR mode, window下不需要OSR
+		// 关闭离屏渲染（OSR），使用原生窗口模式性能更好
+		// Default - select OSR mode, window下不需要OSR
+		settings.windowless_rendering_enabled = true;
 		// 设置日志级别（0=静默，1=错误，2=警告，3=信息，4=详细）
 		settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_INFO;
 		// 关闭 GPU 加速（可选，根据系统配置）
@@ -41,7 +41,9 @@ public class JcefBootstrap {
 			@Override
 			public void stateHasChanged(CefApp.CefAppState state) {
 				// 关闭应用时退出jvm运行
-				if (state == CefApp.CefAppState.TERMINATED) System.exit(0);
+				if (state == CefApp.CefAppState.TERMINATED) {
+					System.exit(0);
+				}
 			}
 		});
 		// Build a CefApp instance using the configuration above

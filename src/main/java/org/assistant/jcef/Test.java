@@ -1,7 +1,6 @@
 package org.assistant.jcef;
 
 import org.assistant.editor.RSyntaxCodeEditor;
-import org.assistant.editor.jcef.JcefMonacoEditor;
 import org.assistant.ui.controls.Button;
 
 import javax.swing.*;
