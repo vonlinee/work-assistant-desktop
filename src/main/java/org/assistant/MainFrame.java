@@ -16,7 +16,7 @@ public class MainFrame extends JFrame {
 	public static void main(String[] args) {
 		MainFrame app = new MainFrame();
 
-		SwingUtils.setScreenRatioSize(app, 0.6);
+		SwingUtils.setScreenRatioSize(app, 0.7);
 		app.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		// 窗体居中
 		SwingUtils.alignToCenter(app);
