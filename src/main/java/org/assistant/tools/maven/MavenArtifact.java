@@ -1,8 +1,13 @@
 package org.assistant.tools.maven;
 
+import lombok.Getter;
+import lombok.Setter;
+
 /**
  * Represents a Maven artifact found in the local repository.
  */
+@Setter
+@Getter
 public class MavenArtifact {
 
     private String groupId;
@@ -76,55 +81,7 @@ public class MavenArtifact {
 
     // ---- Getters & setters ----
 
-    public String getGroupId() {
-        return groupId;
-    }
-
-    public void setGroupId(String groupId) {
-        this.groupId = groupId;
-    }
-
-    public String getArtifactId() {
-        return artifactId;
-    }
-
-    public void setArtifactId(String a) {
-        this.artifactId = a;
-    }
-
-    public String getVersion() {
-        return version;
-    }
-
-    public void setVersion(String version) {
-        this.version = version;
-    }
-
-    public String getPackaging() {
-        return packaging;
-    }
-
-    public void setPackaging(String packaging) {
-        this.packaging = packaging;
-    }
-
-    public String getJarPath() {
-        return jarPath;
-    }
-
-    public void setJarPath(String jarPath) {
-        this.jarPath = jarPath;
-    }
-
-    public long getSizeBytes() {
-        return sizeBytes;
-    }
-
-    public void setSizeBytes(long sizeBytes) {
-        this.sizeBytes = sizeBytes;
-    }
-
-    @Override
+	@Override
     public String toString() {
         return toMavenCoordinate();
     }

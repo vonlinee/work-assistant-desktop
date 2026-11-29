@@ -2,8 +2,7 @@ package org.assistant.tools.doc;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -20,10 +19,10 @@ import java.util.Map;
 /**
  * Persists API Doc UI state under {@code ~/work-assistant/}.
  */
+@Slf4j
 public final class ApiDocWorkspaceStore {
 
-    private static final Logger log = LoggerFactory.getLogger(ApiDocWorkspaceStore.class);
-    private static final String WORKSPACE_DIR_NAME = "work-assistant";
+	private static final String WORKSPACE_DIR_NAME = "work-assistant";
     private static final String DATA_FILE_NAME = "api-doc-state.json";
     private static final int MAX_RECENT_PROJECTS = 10;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -48,7 +47,7 @@ public final class ApiDocWorkspaceStore {
     }
 
     public synchronized String getLastProjectPath() {
-        return state.recentProjects.isEmpty() ? null : state.recentProjects.get(0);
+        return state.recentProjects.isEmpty() ? null : state.recentProjects.getFirst();
     }
 
     public synchronized void rememberProjectPath(String projectPath) {
@@ -58,7 +57,7 @@ public final class ApiDocWorkspaceStore {
         }
 
         state.recentProjects.removeIf(normalized::equals);
-        state.recentProjects.add(0, normalized);
+        state.recentProjects.addFirst(normalized);
         if (state.recentProjects.size() > MAX_RECENT_PROJECTS) {
             state.recentProjects = new ArrayList<>(state.recentProjects.subList(0, MAX_RECENT_PROJECTS));
         }

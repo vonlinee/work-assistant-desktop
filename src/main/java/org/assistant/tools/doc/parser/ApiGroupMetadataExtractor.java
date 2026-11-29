@@ -8,6 +8,7 @@ import org.assistant.tools.doc.ApiGroup;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Extracts API group display metadata from Swagger, OpenAPI, and Javadoc.
@@ -71,7 +72,7 @@ final class ApiGroupMetadataExtractor {
     }
 
     private static String firstNonBlank(String... values) {
-        return List.of(values).stream()
+        return Stream.of(values)
                 .filter(value -> value != null && !value.isBlank())
                 .findFirst()
                 .orElse("");

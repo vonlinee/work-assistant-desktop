@@ -1,10 +1,9 @@
 package org.assistant.tools.doc.parser;
 
+import lombok.extern.slf4j.Slf4j;
 import org.dom4j.Document;
 import org.dom4j.Element;
 import org.dom4j.io.SAXReader;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.File;
@@ -22,11 +21,10 @@ import java.util.regex.Pattern;
  * Detects the project type and extracts metadata from Maven or Gradle build
  * files.
  */
+@Slf4j
 public class ProjectParser {
 
-    private static final Logger log = LoggerFactory.getLogger(ProjectParser.class);
-
-    /**
+	/**
      * Parse a project at the given directory.
      *
      * @param projectDir root directory of the project

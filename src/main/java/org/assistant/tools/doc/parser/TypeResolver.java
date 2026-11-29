@@ -14,9 +14,9 @@ import com.github.javaparser.ast.type.ArrayType;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
 import com.github.javaparser.ast.type.WildcardType;
+import lombok.extern.slf4j.Slf4j;
 import org.assistant.tools.doc.FieldInfo;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -45,11 +45,10 @@ import java.util.*;
  * additional validation/documentation annotations.
  * </p>
  */
+@Slf4j
 public class TypeResolver {
 
-    private static final Logger log = LoggerFactory.getLogger(TypeResolver.class);
-
-    /** Simple/primitive types that should NOT be resolved */
+	/** Simple/primitive types that should NOT be resolved */
     private static final Set<String> SIMPLE_TYPES = Set.of(
             "String", "Integer", "int", "Long", "long", "Short", "short",
             "Double", "double", "Float", "float", "Boolean", "boolean",
@@ -395,10 +394,8 @@ public class TypeResolver {
         if (typeName.endsWith("[]"))
             return false; // arrays of primitives
         // Starts with lowercase → likely a primitive or package
-        if (Character.isLowerCase(typeName.charAt(0)))
-            return false;
-        return true;
-    }
+			return !Character.isLowerCase(typeName.charAt(0));
+		}
 
     /**
      * Unwrap generic wrapper types to get the inner type.
@@ -442,7 +439,7 @@ public class TypeResolver {
             try {
                 Files.walkFileTree(sourceRoot, new SimpleFileVisitor<>() {
                     @Override
-                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    public FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) {
                         if (file.toString().endsWith(".java")) {
                             String fileName = file.getFileName().toString();
                             String className = fileName.substring(0, fileName.length() - 5);

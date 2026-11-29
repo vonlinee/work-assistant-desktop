@@ -1,7 +1,6 @@
 package org.assistant.tools.driver;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.net.URL;
@@ -19,10 +18,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * in a DriverShim and registered with java.sql.DriverManager so that all
  * subsequent DriverManager.getConnection() calls can discover them.
  */
+@Slf4j
 public class JdbcDriverLoader {
 
-    private static final Logger log = LoggerFactory.getLogger(JdbcDriverLoader.class);
-    private static final JdbcDriverLoader INSTANCE = new JdbcDriverLoader();
+	private static final JdbcDriverLoader INSTANCE = new JdbcDriverLoader();
 
     /** id → shim currently registered with DriverManager */
     private final Map<String, DriverShim> registeredShims = new ConcurrentHashMap<>();

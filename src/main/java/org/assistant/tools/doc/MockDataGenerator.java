@@ -84,8 +84,8 @@ public class MockDataGenerator {
             if (p.getIn() == ParamLocation.QUERY) {
                 Object val = getDummyValueForType(p.getDataType(), p.getExample(), p.getDefaultValue());
                 try {
-                    queryParts.add(URLEncoder.encode(p.getName(), StandardCharsets.UTF_8.name()) + "=" +
-                            URLEncoder.encode(String.valueOf(val), StandardCharsets.UTF_8.name()));
+                    queryParts.add(URLEncoder.encode(p.getName(), StandardCharsets.UTF_8) + "=" +
+                            URLEncoder.encode(String.valueOf(val), StandardCharsets.UTF_8));
                 } catch (Exception e) {
                     queryParts.add(p.getName() + "=" + val);
                 }
@@ -134,7 +134,7 @@ public class MockDataGenerator {
         Map<String, Object> mockMap = generateMockFromFields(fields);
 
         // If it's a list response
-        if (returnType != null && isCollectionType(returnType)) {
+        if (isCollectionType(returnType)) {
             List<Object> list = new ArrayList<>();
             list.add(mockMap);
             return GSON.toJson(list);
@@ -208,22 +208,12 @@ public class MockDataGenerator {
             return value;
         String lowerType = cleanJavaType(type).toLowerCase();
         try {
-            switch (lowerType) {
-                case "int":
-                case "integer":
-                case "short":
-                case "byte":
-                case "long":
-                    return Long.parseLong(value);
-                case "float":
-                case "double":
-                case "bigdecimal":
-                    return Double.parseDouble(value);
-                case "boolean":
-                    return Boolean.parseBoolean(value);
-                default:
-                    return value;
-            }
+					return switch (lowerType) {
+		        case "int", "integer", "short", "byte", "long" -> Long.parseLong(value);
+		        case "float", "double", "bigdecimal" -> Double.parseDouble(value);
+		        case "boolean" -> Boolean.parseBoolean(value);
+		        default -> value;
+	        };
         } catch (Exception e) {
             return value;
         }

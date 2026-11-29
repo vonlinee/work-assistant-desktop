@@ -1,8 +1,13 @@
 package org.assistant.tools.javabean;
 
+import lombok.Getter;
+import lombok.Setter;
+
 /**
  * Configuration for JavaBean code/mock generation behaviour.
  */
+@Setter
+@Getter
 public class JavaBeanConfig {
 
     // ── Object-creation code options ──────────────────────────────────────────
@@ -42,67 +47,4 @@ public class JavaBeanConfig {
 
     // ── Getters & Setters ─────────────────────────────────────────────────────
 
-    public boolean isUseSetters() {
-        return useSetters;
-    }
-
-    public void setUseSetters(boolean useSetters) {
-        this.useSetters = useSetters;
-    }
-
-    public boolean isUseBuilder() {
-        return useBuilder;
-    }
-
-    public void setUseBuilder(boolean useBuilder) {
-        this.useBuilder = useBuilder;
-    }
-
-    public String getVarName() {
-        return varName;
-    }
-
-    public void setVarName(String varName) {
-        this.varName = varName;
-    }
-
-    public int getMockStringLength() {
-        return mockStringLength;
-    }
-
-    public void setMockStringLength(int mockStringLength) {
-        this.mockStringLength = mockStringLength;
-    }
-
-    public int getMockCollectionSize() {
-        return mockCollectionSize;
-    }
-
-    public void setMockCollectionSize(int mockCollectionSize) {
-        this.mockCollectionSize = mockCollectionSize;
-    }
-
-    public int getMaxDepth() {
-        return maxDepth;
-    }
-
-    public void setMaxDepth(int maxDepth) {
-        this.maxDepth = maxDepth;
-    }
-
-    public boolean isRandomNumbers() {
-        return randomNumbers;
-    }
-
-    public void setRandomNumbers(boolean randomNumbers) {
-        this.randomNumbers = randomNumbers;
-    }
-
-    public boolean isNullBeyondMaxDepth() {
-        return nullBeyondMaxDepth;
-    }
-
-    public void setNullBeyondMaxDepth(boolean nullBeyondMaxDepth) {
-        this.nullBeyondMaxDepth = nullBeyondMaxDepth;
-    }
 }

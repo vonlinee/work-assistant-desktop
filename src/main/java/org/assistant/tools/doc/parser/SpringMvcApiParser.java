@@ -309,12 +309,11 @@ public class SpringMvcApiParser implements FrameworkApiParser {
                 && !"HttpExchange".equals(name)) {
             return List.of(METHOD_MAPPING_ANNOTATIONS.get(name));
         }
-        List<String> methods = extractStringListValue(attribute(ann, "method")).stream()
-                .map(this::normalizeHttpMethod)
-                .filter(value -> !value.isBlank())
-                .distinct()
-                .toList();
-        return methods;
+			return extractStringListValue(attribute(ann, "method")).stream()
+							.map(this::normalizeHttpMethod)
+							.filter(value -> !value.isBlank())
+							.distinct()
+							.toList();
     }
 
     private List<String> extractPathValues(AnnotationExpr ann) {

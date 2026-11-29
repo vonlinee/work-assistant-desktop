@@ -93,7 +93,7 @@ class WebApiScannerTest {
         WebApiScanner scanner = new WebApiScanner();
         ApiDocScanPlan plan = scanner.createScanPlan(projectInfo, config);
 
-        assertEquals(4, plan.getTotalJavaFiles());
+        assertEquals(4, plan.totalJavaFiles());
         assertEquals(2, plan.getEffectiveFileCount());
         assertEquals(2, plan.getFilteredFileCount());
         assertEquals(2, plan.getWorkerCount());

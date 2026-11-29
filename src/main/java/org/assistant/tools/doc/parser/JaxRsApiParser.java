@@ -10,9 +10,8 @@ import com.github.javaparser.ast.expr.MemberValuePair;
 import com.github.javaparser.ast.visitor.VoidVisitorAdapter;
 import com.github.javaparser.javadoc.Javadoc;
 import com.github.javaparser.javadoc.JavadocBlockTag;
+import lombok.extern.slf4j.Slf4j;
 import org.assistant.tools.doc.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.*;
 
@@ -30,11 +29,10 @@ import java.util.*;
  * {@code @DefaultValue}</li>
  * </ul>
  */
+@Slf4j
 public class JaxRsApiParser implements FrameworkApiParser {
 
-    private static final Logger log = LoggerFactory.getLogger(JaxRsApiParser.class);
-
-    /** HTTP method annotation names */
+	/** HTTP method annotation names */
     private static final Set<String> HTTP_METHOD_ANNOTATIONS = Set.of(
             "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS");
 

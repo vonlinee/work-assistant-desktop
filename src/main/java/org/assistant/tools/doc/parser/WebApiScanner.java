@@ -3,11 +3,10 @@ package org.assistant.tools.doc.parser;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
 import com.github.javaparser.ast.CompilationUnit;
+import lombok.extern.slf4j.Slf4j;
 import org.assistant.tools.doc.ApiDocScanConfig;
 import org.assistant.tools.doc.ApiGroup;
 import org.assistant.tools.doc.ApiProject;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -40,11 +39,10 @@ import java.util.stream.Stream;
  * the default list in {@link #getDefaultParsers()}</li>
  * </ol>
  */
+@Slf4j
 public class WebApiScanner {
 
-    private static final Logger log = LoggerFactory.getLogger(WebApiScanner.class);
-
-    private final List<FrameworkApiParser> parsers = new ArrayList<>();
+	private final List<FrameworkApiParser> parsers = new ArrayList<>();
 
     public WebApiScanner() {
         // Register built-in parsers
@@ -132,14 +130,14 @@ public class WebApiScanner {
      * Parses all files in a prepared plan and reports progress after each file.
      */
     public ApiProject scan(ApiDocScanPlan plan, ScanProgressListener progressListener) {
-        ProjectInfo projectInfo = plan.getProjectInfo();
+        ProjectInfo projectInfo = plan.projectInfo();
         ApiProject apiProject = new ApiProject();
         apiProject.setProjectName(projectInfo.getProjectName());
         apiProject.setVersion(projectInfo.getVersion());
         apiProject.setDescription(projectInfo.getDescription());
         apiProject.setBasePath(projectInfo.getContextPath());
 
-        List<Path> files = plan.getEffectiveFiles();
+        List<Path> files = plan.effectiveFiles();
         if (files.isEmpty()) {
             return apiProject;
         }

@@ -1,11 +1,14 @@
 package org.assistant.tools.doc;
 
+import lombok.Getter;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * File discovery and parsing settings for the API Doc tool.
  */
+@Getter
 public class ApiDocScanConfig {
 
     private List<String> includePatterns = new ArrayList<>(List.of("**/*.java"));
@@ -15,38 +18,22 @@ public class ApiDocScanConfig {
             "**/.git/**",
             "**/generated/**",
             "**/generated-sources/**"));
-    private int threadCount = Math.min(4, Math.max(1, Runtime.getRuntime().availableProcessors()));
+    private int threadCount = Math.clamp(Runtime.getRuntime().availableProcessors(), 1, 4);
     private int parallelThreshold = 50;
 
-    public List<String> getIncludePatterns() {
-        return includePatterns;
-    }
-
-    public void setIncludePatterns(List<String> includePatterns) {
+	public void setIncludePatterns(List<String> includePatterns) {
         this.includePatterns = includePatterns != null ? new ArrayList<>(includePatterns) : new ArrayList<>();
     }
 
-    public List<String> getExcludePatterns() {
-        return excludePatterns;
-    }
-
-    public void setExcludePatterns(List<String> excludePatterns) {
+	public void setExcludePatterns(List<String> excludePatterns) {
         this.excludePatterns = excludePatterns != null ? new ArrayList<>(excludePatterns) : new ArrayList<>();
     }
 
-    public int getThreadCount() {
-        return threadCount;
-    }
-
-    public void setThreadCount(int threadCount) {
+	public void setThreadCount(int threadCount) {
         this.threadCount = Math.max(1, threadCount);
     }
 
-    public int getParallelThreshold() {
-        return parallelThreshold;
-    }
-
-    public void setParallelThreshold(int parallelThreshold) {
+	public void setParallelThreshold(int parallelThreshold) {
         this.parallelThreshold = Math.max(1, parallelThreshold);
     }
 

@@ -8,48 +8,33 @@ import java.util.List;
 /**
  * Prepared file discovery result used before parsing starts.
  */
-public class ApiDocScanPlan {
+public record ApiDocScanPlan(ProjectInfo projectInfo, ApiDocScanConfig config, int totalJavaFiles,
+														 List<Path> effectiveFiles) {
 
-    private final ProjectInfo projectInfo;
-    private final ApiDocScanConfig config;
-    private final int totalJavaFiles;
-    private final List<Path> effectiveFiles;
+	public ApiDocScanPlan(ProjectInfo projectInfo, ApiDocScanConfig config, int totalJavaFiles, List<Path> effectiveFiles) {
+		this.projectInfo = projectInfo;
+		this.config = config.copy();
+		this.totalJavaFiles = totalJavaFiles;
+		this.effectiveFiles = List.copyOf(effectiveFiles);
+	}
 
-    public ApiDocScanPlan(ProjectInfo projectInfo, ApiDocScanConfig config, int totalJavaFiles, List<Path> effectiveFiles) {
-        this.projectInfo = projectInfo;
-        this.config = config.copy();
-        this.totalJavaFiles = totalJavaFiles;
-        this.effectiveFiles = List.copyOf(effectiveFiles);
-    }
+	@Override
+	public ApiDocScanConfig config() {
+		return config.copy();
+	}
 
-    public ProjectInfo getProjectInfo() {
-        return projectInfo;
-    }
+	public int getEffectiveFileCount() {
+		return effectiveFiles.size();
+	}
 
-    public ApiDocScanConfig getConfig() {
-        return config.copy();
-    }
+	public int getFilteredFileCount() {
+		return Math.max(0, totalJavaFiles - effectiveFiles.size());
+	}
 
-    public int getTotalJavaFiles() {
-        return totalJavaFiles;
-    }
-
-    public int getEffectiveFileCount() {
-        return effectiveFiles.size();
-    }
-
-    public int getFilteredFileCount() {
-        return Math.max(0, totalJavaFiles - effectiveFiles.size());
-    }
-
-    public List<Path> getEffectiveFiles() {
-        return effectiveFiles;
-    }
-
-    public int getWorkerCount() {
-        if (effectiveFiles.size() < config.getParallelThreshold()) {
-            return 1;
-        }
-        return Math.min(config.getThreadCount(), Math.max(1, effectiveFiles.size()));
-    }
+	public int getWorkerCount() {
+		if (effectiveFiles.size() < config.getParallelThreshold()) {
+			return 1;
+		}
+		return Math.clamp(effectiveFiles.size(), 1, config.getThreadCount());
+	}
 }

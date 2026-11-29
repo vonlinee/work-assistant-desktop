@@ -108,7 +108,7 @@ public class SqlNodeParamParser {
                 }
             }
             String[] keySegments = validSegments.toArray(new String[0]);
-            
+
             ParamNode parentNode = null;
             // 逐层构建嵌套节点
             for (int i = 0; i < keySegments.length; i++) {
@@ -217,7 +217,7 @@ public class SqlNodeParamParser {
                 meta.value = name;
                 meta.dataType = ParamDataType.STRING.name();
                 paramMetaMap.put(name, meta);
-            } else if (sqlNode instanceof WhereSqlNode || sqlNode instanceof TrimSqlNode || sqlNode instanceof SetSqlNode) {
+            } else if (sqlNode instanceof TrimSqlNode) {
                 traverseSqlNode((SqlNode) getFieldValue(sqlNode, "contents"), paramMetaMap, configuration);
             } else if (sqlNode instanceof ChooseSqlNode) {
 							@SuppressWarnings("unchecked")

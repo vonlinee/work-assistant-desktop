@@ -125,12 +125,9 @@ public class PromptManagerPanel extends JPanel {
 		promptList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		promptList.setCellRenderer(new PromptListCellRenderer());
 
-		promptList.addListSelectionListener(new ListSelectionListener() {
-			@Override
-			public void valueChanged(ListSelectionEvent e) {
-				if (!e.getValueIsAdjusting()) {
-					promptSelected();
-				}
+		promptList.addListSelectionListener(e -> {
+			if (!e.getValueIsAdjusting()) {
+				promptSelected();
 			}
 		});
 

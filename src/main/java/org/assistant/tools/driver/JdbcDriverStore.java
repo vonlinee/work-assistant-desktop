@@ -1,7 +1,6 @@
 package org.assistant.tools.driver;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.sql.*;
@@ -13,10 +12,10 @@ import java.util.UUID;
  * SQLite-backed persistence for registered JDBC driver JARs.
  * Shares the same ~/.work-assistant/datasources.db database.
  */
+@Slf4j
 public class JdbcDriverStore {
 
-    private static final Logger log = LoggerFactory.getLogger(JdbcDriverStore.class);
-    private static final JdbcDriverStore INSTANCE = new JdbcDriverStore();
+	private static final JdbcDriverStore INSTANCE = new JdbcDriverStore();
 
     private final String dbPath;
 
